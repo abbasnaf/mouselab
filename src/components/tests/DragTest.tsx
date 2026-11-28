@@ -1,247 +1,155 @@
-import React, { useState, useRef, useEffect } from 'react'
-import type { TestType, DragData } from '../../types/mouse'
-import { RefreshCw, Play, Pause } from 'lucide-react'
+import { useState, useRef, useEffect } from 'react'
+import type { DragData } from '../../types/mouse'
+import { Pause, Play, RotateCcw } from 'lucide-react'
+import { MetricCard } from '../ui/MetricCard'
 
 export default function DragTest() {
   const [isRunning, setIsRunning] = useState(false)
   const [activeDrag, setActiveDrag] = useState<DragData | null>(null)
   const [allDrags, setAllDrags] = useState<DragData[]>([])
+  const dragStartRef = useRef<{ x: number; y: number; timestamp: number } | null>(null)
 
   useEffect(() => {
-    if (activeDrag && allDrags.length === 0) {
-      setAllDrags([activeDrag])
-    } else {
-      setAllDrags(prev => [...prev, activeDrag ? {...activeDrag} : null]).filter(Boolean) as DragData[]
-    }
-  }, [activeDrag])
-
-  const startDrag = (event: PointerEvent, button: number) => {
-    if (!isRunning || event.pointerType !== 'mouse') return
-    setActiveDrag({
-      active: true,
-      startTimestamp: performance.now(),
-      endTimestamp: 0,
-      holdDurationMs: 0,
-      dragDistancePx: 0,
-      totalDrags: allDrags.length + 1
-    })
-
-    // Setup listeners for this drag only
-    const stopDrag = (event: PointerEvent) => {
-      const distanceMoved = Math.sqrt(
-        Math.pow(event.clientX - event.clientXStart, 2) +
-        Math.pow(event.clientY - event.clientYStart, 2)
-      )
-
-      setActiveDrag(prev => ({
-        ...prev!,
-        endTimestamp: performance.now(),
-        holdDurationMs: Math.round(performance.now() - prev!.startTimestamp),
-        dragDistancePx: distanceMoved
-      }))
+    if (!isRunning) {
+      dragStartRef.current = null
+      return
     }
 
-    const releaseDrag = (event: PointerEvent) => {
-      event.preventDefault()
-      stopDrag(event)
-      setIsRunning(false)
-    }
-
-    event.pointerElements.forEach(element => {
-      element.addEventListener('pointermove', stopDrag, { passive: false })
-      element.addEventListener('pointerup', releaseDrag, { passive: false })
-      element.addEventListener('pointercancel', releaseDrag, { passive: false })
-    })
-  }
-
-  // For buttons that don't have pointer elements
-  useEffect(() => {
     const handlePointerDown = (event: PointerEvent) => {
-      if (isRunning && event.pointerType === 'mouse' && !activeDrag) {
-        setActiveDrag({
-          active: true,
-          startTimestamp: performance.now(),
-          endTimestamp: 0,
-          holdDurationMs: 0,
-          dragDistancePx: 0,
-          totalDrags: allDrags.length + 1
-        })
+      if (event.pointerType !== 'mouse' || dragStartRef.current) return
+      const timestamp = performance.now()
+      dragStartRef.current = { x: event.clientX, y: event.clientY, timestamp }
+      setActiveDrag({
+        active: true,
+        startTimestamp: timestamp,
+        endTimestamp: 0,
+        holdDurationMs: 0,
+        dragDistancePx: 0,
+        totalDrags: allDrags.length + 1,
+      })
+    }
 
-        const stopDrag = (event: PointerEvent) => {
-          setActiveDrag(prev => ({
-            ...prev!,
-            endTimestamp: performance.now(),
-            holdDurationMs: Math.round(performance.now() - prev!.startTimestamp),
-            dragDistancePx: Math.sqrt(Math.pow(event.clientX - event.clientXStart, 2) + Math.pow(event.clientY - event.clientYStart, 2))
-          }))
-        }
+    const handlePointerMove = (event: PointerEvent) => {
+      const start = dragStartRef.current
+      if (!start) return
+      const now = performance.now()
+      setActiveDrag((previous) => previous ? {
+        ...previous,
+        holdDurationMs: Math.round(now - start.timestamp),
+        dragDistancePx: Math.hypot(event.clientX - start.x, event.clientY - start.y),
+      } : previous)
+    }
 
-        const release = (event: PointerEvent) => {
-          event.preventDefault()
-          stopDrag(event)
-          setIsRunning(false)
-          setAllDrags(prev => [...prev, {...activeDrag!}])
-          setActiveDrag(null)
-        }
-
-        window.addEventListener('pointermove', stopDrag, { passive: false })
-        window.addEventListener('pointerup', release, { passive: false })
-        window.addEventListener('pointercancel', release, { passive: false })
-
-        return () => {
-          window.removeEventListener('pointermove', stopDrag)
-          window.removeEventListener('pointerup', release)
-          window.removeEventListener('pointercancel', release)
-        }
+    const finishDrag = (event: PointerEvent) => {
+      const start = dragStartRef.current
+      if (!start) return
+      const endTimestamp = performance.now()
+      const completedDrag: DragData = {
+        active: false,
+        startTimestamp: start.timestamp,
+        endTimestamp,
+        holdDurationMs: Math.round(endTimestamp - start.timestamp),
+        dragDistancePx: Math.hypot(event.clientX - start.x, event.clientY - start.y),
+        totalDrags: allDrags.length + 1,
       }
+      dragStartRef.current = null
+      setActiveDrag(completedDrag)
+      setAllDrags((previous) => [...previous, completedDrag])
     }
 
     window.addEventListener('pointerdown', handlePointerDown)
-    return () => window.removeEventListener('pointerdown', handlePointerDown)
-  }, [isRunning, activeDrag, allDrags.length])
+    window.addEventListener('pointermove', handlePointerMove)
+    window.addEventListener('pointerup', finishDrag)
+    window.addEventListener('pointercancel', finishDrag)
+    return () => {
+      window.removeEventListener('pointerdown', handlePointerDown)
+      window.removeEventListener('pointermove', handlePointerMove)
+      window.removeEventListener('pointerup', finishDrag)
+      window.removeEventListener('pointercancel', finishDrag)
+    }
+  }, [isRunning, allDrags.length])
 
-  const startTest = () => {
-    setIsRunning(true)
-    setActiveDrag(null)
-  }
-
-  const stopTest = () => {
-    setIsRunning(false)
-  }
-
-  const resetTest = () => {
+  const reset = () => {
+    dragStartRef.current = null
     setIsRunning(false)
     setActiveDrag(null)
     setAllDrags([])
   }
 
+  const avgDuration = allDrags.length > 0 ? Math.round(allDrags.reduce((a, b) => a + b.holdDurationMs, 0) / allDrags.length) : 0
+  const avgDistance = allDrags.length > 0 ? Math.round(allDrags.reduce((a, b) => a + b.dragDistancePx, 0) / allDrags.length) : 0
+
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-bold text-white mb-2">Drag & Hold Test</h2>
-        <p className="text-gray-400">Measure button hold duration and drag distance in real-time.</p>
+      <div className="space-y-2">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#dc2626]">Hold & Drag</p>
+        <h2 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">Drag Test</h2>
+        <p className="max-w-2xl text-sm leading-relaxed text-[#949494]">
+          Measure button hold duration and drag distance. Start the test, then press, drag, and release your mouse button.
+        </p>
       </div>
 
-      {!isRunning ? (
-        <button
-          onClick={startTest}
-          className="px-6 py-2 rounded-lg bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/30 transition-colors flex items-center gap-2"
-        >
-          <Play size={18} />
-          Start Test
+      <div className="flex flex-wrap gap-3">
+        {!isRunning ? (
+          <button onClick={() => { dragStartRef.current = null; setActiveDrag(null); setIsRunning(true) }} className="inline-flex items-center gap-2 rounded-lg bg-[#dc2626] px-5 py-2.5 text-sm font-medium text-white transition-all duration-200 hover:bg-[#ef4444]">
+            <Play size={16} /> Start
+          </button>
+        ) : (
+          <button onClick={() => { dragStartRef.current = null; setIsRunning(false) }} className="inline-flex items-center gap-2 rounded-lg border border-[#333] bg-[#181818] px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#1f1f1f]">
+            <Pause size={16} /> Stop
+          </button>
+        )}
+        <button onClick={reset} className="inline-flex items-center gap-2 rounded-lg border border-[#2a2a2a] px-4 py-2.5 text-sm font-medium text-[#bdbdbd] transition-colors hover:border-[#3a3a3a] hover:text-white">
+          <RotateCcw size={16} /> Reset
         </button>
-      ) : (
-        <div className="flex gap-3">
-          <button
-            onClick={() => setIsRunning(false)}
-            className="px-6 py-2 rounded-lg bg-red-500/20 border border-red-500/30 text-red-400 hover:bg-red-500/30 transition-colors flex items-center gap-2"
-          >
-            <Pause size={18} />
-            Stop Test
-          </button>
+      </div>
 
-          <button onClick={resetTest} className="px-6 py-2 rounded-lg bg-slate-700/50 border border-white/10 text-gray-400 hover:bg-slate-700 transition-colors">
-            <RefreshCw size={18} />
-          </button>
+      <div className={`rounded-2xl border p-6 transition-colors duration-300 ${
+        activeDrag?.active ? 'border-[rgba(220,38,38,0.4)] bg-[rgba(220,38,38,0.06)]' : 'border-[#222] bg-[#111]'
+      }`}>
+        <div className="mb-4 flex items-center gap-2">
+          <span className={`h-2 w-2 rounded-full ${activeDrag?.active ? 'bg-[#dc2626] animate-pulse' : 'bg-[#444]'}`} />
+          <span className="text-sm text-[#bdbdbd]">{activeDrag?.active ? 'Drag in progress' : 'Waiting for drag'}</span>
         </div>
-      )}
-
-      {/* Active Drag Display */}
-      {activeDrag && (
-        <div className="p-6 bg-emerald-500/20 border border-emerald-500/30 rounded-lg">
-          <h3 className="text-lg font-semibold text-emerald-400 mb-4 flex items-center gap-2">
-            <Activity size={20} /> Active Drag Detected
-          </h3>
-
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-4">
-            <MetricCard label="Hold Duration" value={`${Math.round(activeDrag.holdDurationMs)} ms`} color="emerald" />
-            <MetricCard label="Drag Distance" value={Math.round(activeDrag.dragDistancePx)} color="cyan" />
-            <MetricCard label="Mouse Position" value={`${activeDrag.dragDistancePx > 50 ? Math.round(activeDrag.dragDistancePx) + ' px' : '--'}`} color="amber" />
-          </div>
-
-          {/* Visual timer */}
-          <div className="flex items-center gap-4 text-sm text-gray-400">
-            <span>Started at: {new Date(activeDrag.startTimestamp).toLocaleTimeString()}</span>
-            <span>•</span>
-            <span>Ended at: {new Date(activeDrag.endTimestamp).toLocaleTimeString()}</span>
-          </div>
-
-          {/* Visual button press indicator */}
-          <div className="mt-4 p-4 bg-emerald-500/10 rounded-lg border border-emerald-500/20">
-            <p className="text-sm text-emerald-400 mb-2">Drag path visualized below</p>
-            {/* Simple mock visualization */}
-            <div className="h-16 bg-emerald-500/10 rounded border border-emerald-500/20 flex items-center justify-center">
-              <span className="text-xs text-emerald-400 opacity-70">Drag path area - mouse movement tracked</span>
-            </div>
-          </div>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <MetricCard label="Hold Duration" value={activeDrag ? `${Math.round(activeDrag.holdDurationMs)} ms` : '—'} accent={!!activeDrag?.active} />
+          <MetricCard label="Drag Distance" value={activeDrag ? `${Math.round(activeDrag.dragDistancePx)} px` : '—'} />
+          <MetricCard label="Completed Drags" value={allDrags.length} />
         </div>
-      )}
+      </div>
 
-      {/* Completed Drags Summary */}
-      {allDrags.length > 0 && (
-        <div className="p-4 bg-slate-800/60 rounded-lg border border-white/5">
-          <h3 className="text-sm font-medium text-gray-400 mb-3">Completed Drags ({allDrags.length})</h3>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <MetricCard label="Avg Hold" value={avgDuration ? `${avgDuration} ms` : '—'} />
+        <MetricCard label="Avg Distance" value={avgDistance ? `${avgDistance} px` : '—'} />
+      </div>
 
-          <table className="w-full text-sm text-left">
-            <thead className="text-xs text-gray-400 border-b border-gray-700">
-              <tr>
-                <th className="px-3 py-2">Duration</th>
-                <th className="px-3 py-2">Distance</th>
-                <th className="px-3 py-2">Timestamp</th>
-              </tr>
-            </thead>
-            <tbody>
-              {allDrags.slice(-5).map((drag, idx) => (
-                <tr key={idx} className="border-b border-gray-700/50">
-                  <td className="px-3 py-2 text-gray-300">{Math.round(drag.holdDurationMs)} ms</td>
-                  <td className="px-3 py-2 text-gray-300">{Math.round(drag.dragDistancePx)} px</td>
-                  <td className="px-3 py-2 text-gray-500">{new Date(drag.startTimestamp).toLocaleTimeString()}</td>
+      <div className="rounded-xl border border-[#222] bg-[#111] p-4">
+        <h3 className="mb-3 text-[11px] font-medium uppercase tracking-[0.16em] text-[#888]">Recent drags</h3>
+        {allDrags.length > 0 ? (
+          <div className="overflow-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-[#222] text-left text-[#777]">
+                  <th className="px-2 py-2 font-medium">#</th>
+                  <th className="px-2 py-2 font-medium">Duration</th>
+                  <th className="px-2 py-2 font-medium">Distance</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-
-          {/* Average stats */}
-          {allDrags.length > 0 && (
-            <div className="mt-4 pt-3 border-t border-gray-700/50">
-              <p className="text-xs text-gray-500 mb-2">Summary Statistics</p>
-              <div className="flex gap-4">
-                <span className="text-sm text-gray-400">Avg Duration: {Math.round(allDrags.reduce((a, b) => a + b.holdDurationMs, 0) / allDrags.length)} ms</span>
-                <span className="text-sm text-gray-400">Avg Distance: {Math.round(allDrags.reduce((a, b) => a + b.dragDistancePx, 0) / allDrags.length)} px</span>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      <p className="text-xs text-gray-500">
-        Note: Accidental releases may cause premature end events. Inconsistent button behavior may affect measurements.
-        Results are subject to system latency and OS input handling delays.
-      </p>
-    </div>
-  )
-}
-
-interface MetricCardProps {
-  label: string
-  value: number | string
-  color: 'emerald' | 'cyan' | 'amber' | 'purple'
-}
-
-function MetricCard({ label, value, color }: MetricCardProps) {
-  const colorClasses = {
-    emerald: 'text-emerald-400 border-emerald-500/30 bg-emerald-500/10',
-    cyan: 'text-cyan-400 border-cyan-500/30 bg-cyan-500/10',
-    amber: 'text-amber-400 border-amber-500/30 bg-amber-500/10',
-    purple: 'text-purple-400 border-purple-500/30 bg-purple-500/10'
-  }
-
-  return (
-    <div className="p-4 bg-[#2d3f5e] rounded-lg border border-gray-700">
-      <h3 className="text-sm font-medium text-gray-400 mb-2">{label}</h3>
-      <p className={`text-2xl font-bold ${colorClasses[color].split(' ')[1]}`}>
-        {typeof value === 'number' ? Math.round(value) : value}
-      </p>
+              </thead>
+              <tbody>
+                {allDrags.slice(-8).reverse().map((drag, idx) => (
+                  <tr key={`${drag.startTimestamp}-${idx}`} className="border-b border-[#1a1a1a] text-[#cfcfcf]">
+                    <td className="px-2 py-2 tabular-nums text-[#888]">{allDrags.length - idx}</td>
+                    <td className="px-2 py-2 tabular-nums">{Math.round(drag.holdDurationMs)} ms</td>
+                    <td className="px-2 py-2 tabular-nums">{Math.round(drag.dragDistancePx)} px</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="text-sm text-[#666]">No drags recorded yet.</p>
+        )}
+      </div>
     </div>
   )
 }

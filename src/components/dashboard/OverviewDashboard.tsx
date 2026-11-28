@@ -1,152 +1,117 @@
-import React from 'react'
+import {
+  Activity,
+  ArrowUpRight,
+  Crosshair,
+  Gauge,
+  LayoutGrid,
+  MousePointerClick,
+  Move,
+  Ruler,
+  ScrollText,
+  SquareMousePointer,
+  TimerReset,
+} from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 import type { TestType } from '../../types/mouse'
 
-interface TestInfo {
-  id: TestType
-  title: string
-  description: string
-}
-
-const tests: { id: TestType; title: string; description: string }[] = [
+export const TESTS: { id: TestType; title: string; description: string }[] = [
   { id: 'overview', title: 'Overview', description: 'Session-wide statistics and quick access' },
-  { id: 'polling-rate', title: 'Polling Rate Test', description: 'Measure input frequency (Hz)' },
-  { id: 'click-test', title: 'Click Test', description: 'Monitor click activity and rate' },
-  { id: 'double-click', title: 'Double Click Test', description: 'Detect unintended double clicks' },
-  { id: 'button-test', title: 'Button Test', description: 'Test all mouse buttons' },
-  { id: 'movement', title: 'Mouse Movement', description: 'Visualize cursor behavior' },
-  { id: 'dpi', title: 'DPI Analyzer', description: 'Estimate your mouse DPI' },
-  { id: 'scroll', title: 'Scroll Test', description: 'Analyze scroll wheel input' },
-  { id: 'drag', title: 'Drag Test', description: 'Test button hold behavior' },
-  { id: 'input-monitor', title: 'Input Monitor', description: 'Raw event debugging view' },
+  { id: 'polling-rate', title: 'Polling Rate', description: 'Estimate input event frequency' },
+  { id: 'click-test', title: 'Click Test', description: 'Track clicks, CPS, and intervals' },
+  { id: 'double-click', title: 'Double Click', description: 'Detect unintended double clicks' },
+  { id: 'button-test', title: 'Button Test', description: 'Verify every mouse button' },
+  { id: 'movement', title: 'Movement', description: 'Visualize cursor path and speed' },
+  { id: 'dpi', title: 'DPI Analyzer', description: 'Estimate DPI with calibration' },
+  { id: 'scroll', title: 'Scroll Test', description: 'Inspect scroll deltas and direction' },
+  { id: 'drag', title: 'Drag Test', description: 'Measure hold duration and distance' },
+  { id: 'input-monitor', title: 'Input Monitor', description: 'Inspect raw pointer events' },
 ]
 
-// Mock stats for demonstration (in a real app, these would come from global state)
-const MOCK_STATS = {
-  totalClicks: 147,
-  leftClicks: 132,
-  rightClicks: 8,
-  middleClicks: 5,
-  pollingRate: 500,
-  distanceTraveled: 2847,
-  scrollEvents: 23,
-  doubleClicks: 4
+const ICONS: Record<TestType, LucideIcon> = {
+  overview: LayoutGrid,
+  'polling-rate': Gauge,
+  'click-test': MousePointerClick,
+  'double-click': TimerReset,
+  'button-test': SquareMousePointer,
+  movement: Move,
+  dpi: Ruler,
+  scroll: ScrollText,
+  drag: Crosshair,
+  'input-monitor': Activity,
 }
 
-export default function OverviewDashboard() {
-  const [currentTest, setCurrentTest] = React.useState<TestType>('overview')
+interface Props {
+  onSelectTest: (test: TestType) => void
+}
 
-  const getTestComponent = () => {
-    switch (currentTest) {
-      case 'polling-rate': return <PollingRateTest />
-      case 'click-test': return <ClickTest />
-      case 'double-click': return <DoubleClickTest />
-      case 'button-test': return <ButtonTest />
-      case 'movement': return <MovementTest />
-      case 'dpi': return <DpiAnalyzer />
-      case 'scroll': return <ScrollTest />
-      case 'drag': return <DragTest />
-      case 'input-monitor': return <InputMonitor />
-    }
-  }
-
-  // Quick access button to switch tests from overview
-  const QuickAccessButton = ({ testId }: { testId: TestType }) => {
-    const handleSwitch = () => setCurrentTest(testId)
-
-    return (
-      <button
-        onClick={handleSwitch}
-        className="p-3 bg-[#2d3f5e] hover:bg-[#3a4f6e] rounded-lg border border-gray-700 text-sm text-center transition-colors"
-      >
-        {tests.find(t => t.id === testId)?.title || testId}
-      </button>
-    )
-  }
+export default function OverviewDashboard({ onSelectTest }: Props) {
+  const tools = TESTS.filter((test) => test.id !== 'overview')
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-bold text-white mb-2">Overview Dashboard</h2>
-        <p className="text-gray-400">Session-wide statistics and quick access to all testing features.</p>
-      </div>
+    <div className="space-y-8">
+      <section className="space-y-4">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-[#dc2626]">Precision Diagnostics</p>
+        <div className="max-w-3xl space-y-3">
+          <h1 className="text-3xl font-semibold tracking-tight text-white sm:text-4xl lg:text-5xl">
+            Test your mouse.
+            <span className="text-[#8a8a8a]"> Trust the signal.</span>
+          </h1>
+          <p className="max-w-2xl text-sm leading-relaxed text-[#9a9a9a] sm:text-base">
+            MouseLab runs locally in your browser to measure clicks, movement, scrolling, and input behavior.
+            Results are browser-observed estimates, designed for quick, practical diagnostics.
+          </p>
+        </div>
+      </section>
 
-      {/* Mock Stats Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        <MetricCard label="Total Clicks" value={MOCK_STATS.totalClicks} color="emerald" />
-        <MetricCard label="Avg. Polling Rate" value={MOCK_STATS.pollingRate} color="cyan" unit="Hz" />
-        <MetricCard label="Distance Traveled" value={MOCK_STATS.distanceTraveled} color="amber" unit="px" />
-        <MetricCard label="Scroll Events" value={MOCK_STATS.scrollEvents} color="purple" />
-        <MetricCard label="Double Clicks" value={MOCK_STATS.doubleClicks} color="emerald" />
-        <MetricCard label="Left Clicks" value={MOCK_STATS.leftClicks} color="cyan" />
-        <MetricCard label="Right Clicks" value={MOCK_STATS.rightClicks} color="amber" />
-      </div>
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {tools.map((test, index) => {
+          const Icon = ICONS[test.id]
+          return (
+            <button
+              key={test.id}
+              onClick={() => onSelectTest(test.id)}
+              className="group relative overflow-hidden rounded-xl border border-[#222] bg-[#111] p-5 text-left transition-all duration-300 hover:-translate-y-0.5 hover:border-[#3a3a3a] hover:bg-[#141414]"
+              style={{ animation: 'fade-up 0.45s cubic-bezier(0.22,1,0.36,1) both', animationDelay: `${index * 35}ms` }}
+            >
+              <div className="flex items-start justify-between gap-4">
+                <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#262626] bg-[#0d0d0d] text-[#d4d4d4] transition-colors duration-300 group-hover:border-[rgba(220,38,38,0.4)] group-hover:text-[#ef4444]">
+                  <Icon size={18} />
+                </div>
+                <ArrowUpRight size={16} className="text-[#555] transition-all duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-[#ef4444]" />
+              </div>
+              <div className="mt-5 space-y-1.5">
+                <h2 className="text-base font-medium text-white">{test.title}</h2>
+                <p className="text-sm leading-relaxed text-[#8a8a8a]">{test.description}</p>
+              </div>
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-transparent to-transparent transition-all duration-300 group-hover:via-[rgba(220,38,38,0.45)]" />
+            </button>
+          )
+        })}
+      </section>
 
-      {/* Quick Access Tests */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
-        {tests.map((test) => (
-          <QuickAccessButton key={test.id} testId={test.id} />
-        ))}
-      </div>
+      <section className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
+        <div className="rounded-xl border border-[#222] bg-[#111] p-5">
+          <div className="mb-3 flex items-center gap-2">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#dc2626]" />
+            <h3 className="text-sm font-medium text-white">Before you test</h3>
+          </div>
+          <ul className="space-y-2 text-sm text-[#949494]">
+            <li className="flex gap-2"><span className="text-[#dc2626]">—</span><span>Use a consistent surface and keep pointer acceleration in mind.</span></li>
+            <li className="flex gap-2"><span className="text-[#dc2626]">—</span><span>Browser measurements are estimates, not hardware-certified readings.</span></li>
+            <li className="flex gap-2"><span className="text-[#dc2626]">—</span><span>For best results, run one test at a time and repeat a few passes.</span></li>
+          </ul>
+        </div>
 
-      {/* Disclaimer */}
-      <div className="p-4 bg-yellow-500/10 rounded-lg border border-yellow-500/20">
-        <h3 className="text-sm font-medium text-yellow-400 mb-2 flex items-center gap-2">
-          ⚠️ Browser Measurement Disclaimer
-        </h3>
-        <p className="text-xs text-yellow-300/80 leading-relaxed">
-          All measurements shown are estimates based on browser API reports. Results may be affected by:
-          browser scheduling, operating system behavior, device pixel ratio, display scaling, and OS pointer acceleration.
-          Browser-based testing cannot verify actual USB polling rates or hardware DPI without specialized peripherals.
-        </p>
-      </div>
-
-      {/* Usage Tips */}
-      <div className="p-4 bg-slate-800/60 rounded-lg border border-white/5">
-        <h3 className="text-sm font-medium text-gray-400 mb-3 flex items-center gap-2">
-          💡 Testing Tips
-        </h3>
-        <ul className="space-y-1.5 text-xs text-gray-400 list-disc list-inside">
-          <li>Keep your mouse in one location for consistent measurements</li>
-          <li>Avoid extreme movements for accuracy</li>
-          <li>Test each feature independently when possible</li>
-          <li>Note: Continuous tests work best for real-time data collection</li>
-        </ul>
-      </div>
-
-      {/* Footer Info */}
-      <p className="text-xs text-gray-500">
-        MouseLab - Professional Gaming Mouse Testing Suite | All calculations happen locally in your browser
-      </p>
-    </div>
-  )
-}
-
-interface MetricCardProps {
-  label: string
-  value: number | string
-  color: 'emerald' | 'cyan' | 'amber' | 'purple'
-  unit?: string
-}
-
-function MetricCard({ label, value, color, unit }: MetricCardProps) {
-  const colorClasses = {
-    emerald: 'text-emerald-400 border-emerald-500/30 bg-emerald-500/10',
-    cyan: 'text-cyan-400 border-cyan-500/30 bg-cyan-500/10',
-    amber: 'text-amber-400 border-amber-500/30 bg-amber-500/10',
-    purple: 'text-purple-400 border-purple-500/30 bg-purple-500/10'
-  }
-
-  return (
-    <div className="p-4 bg-[#2d3f5e] rounded-lg border border-gray-700">
-      <h3 className="text-sm font-medium text-gray-400 mb-2">{label}</h3>
-      <div className="flex items-baseline gap-1">
-        <p className={`text-2xl font-bold ${colorClasses[color].split(' ')[1]}`}>
-          {typeof value === 'number' ? Math.round(value) : value}
-        </p>
-        {unit && (
-          <span className={`text-sm ${colorClasses[color].split(' ')[1]} italic`}>{unit}</span>
-        )}
-      </div>
+        <div className="rounded-xl border border-[#222] bg-[#111] p-5">
+          <div className="mb-3 flex items-center gap-2">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#fff]" />
+            <h3 className="text-sm font-medium text-white">Local & private</h3>
+          </div>
+          <p className="text-sm leading-relaxed text-[#949494]">
+            Input events are processed in your browser. No account, no backend, no data upload required for the diagnostics.
+          </p>
+        </div>
+      </section>
     </div>
   )
 }

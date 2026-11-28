@@ -1,47 +1,47 @@
-import React, { useState } from 'react'
+import { Menu, X } from 'lucide-react'
 
 interface Props {
   title?: string
-  resetTest?: () => void
+  mobileNavOpen: boolean
+  onToggleNav: () => void
 }
 
-export function Header({ title, resetTest }: Props) {
-  const [mouseTracking, setMouseTracking] = useState(false)
-
+export function Header({ title, mobileNavOpen, onToggleNav }: Props) {
   return (
-    <header className="h-16 bg-gradient-to-r from-slate-900/[0.8] via-[#16213e]/[0.8] to-black border-b border-white/5 px-8 flex items-center justify-between backdrop-blur-xl">
-      <div className="flex items-center gap-5">
-        <div className="text-2xl font-bold tracking-tight bg-gradient-to-r from-emerald-400 via-cyan-400 to-purple-400 bg-clip-text text-transparent">
-          MouseLab
-        </div>
-        {title && (
-          <div className={`px-4 py-1.5 rounded-full border transition-all duration-300 ${
-            title === 'Overview' 
-              ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-400 font-medium' 
-              : 'bg-slate-800/50 border-white/10 text-slate-400'
-          }`}>
-            {title}
-          </div>
-        )}
-      </div>
+    <header className="sticky top-0 z-40 border-b border-[#1e1e1e] bg-[#090909]/85 backdrop-blur-xl">
+      <div className="mx-auto flex h-16 max-w-[1600px] items-center justify-between px-4 sm:px-6 lg:px-10">
+        <div className="flex items-center gap-3 sm:gap-5">
+          <button
+            type="button"
+            onClick={onToggleNav}
+            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#262626] text-[#d4d4d4] transition-colors hover:border-[#3a3a3a] hover:text-white lg:hidden"
+            aria-label={mobileNavOpen ? 'Close navigation' : 'Open navigation'}
+            aria-expanded={mobileNavOpen}
+          >
+            {mobileNavOpen ? <X size={18} /> : <Menu size={18} />}
+          </button>
 
-      <div className="flex items-center gap-3">
-        <span className={`px-3 py-1.5 rounded-full border transition-colors text-xs font-medium flex items-center gap-2 ${
-          mouseTracking
-            ? 'bg-emerald-500/20 border-emerald-500/30 text-emerald-400'
-            : 'bg-slate-800/60 border-white/10 text-slate-400'
-        }`}>
-          {mouseTracking ? <span className="w-2 h-2 bg-emerald-400 rounded-full animate-pulse"></span> : '—'}
-          Browser Compatible
-        </span>
-        
-        <button 
-          onClick={resetTest && setMouseTracking ? resetTest : () => {}}
-          disabled={!resetTest}
-          className="px-3 py-1.5 rounded-md bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/20 transition-colors text-xs font-medium disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          RESET
-        </button>
+          <div className="flex items-center gap-2.5">
+            <span className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[rgba(220,38,38,0.45)] bg-[rgba(220,38,38,0.12)] text-[11px] font-bold text-[#ef4444]">
+              M
+            </span>
+            <span className="text-lg font-semibold tracking-tight text-white">MouseLab</span>
+          </div>
+
+          {title && (
+            <div className="hidden items-center gap-2 sm:flex">
+              <span className="h-4 w-px bg-[#2a2a2a]" />
+              <span className="text-sm text-[#8a8a8a]">{title}</span>
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center gap-3">
+          <span className="hidden items-center gap-2 rounded-full border border-[#262626] px-3 py-1.5 text-[11px] font-medium tracking-wide text-[#8a8a8a] sm:inline-flex">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#dc2626]" />
+            LOCAL DIAGNOSTICS
+          </span>
+        </div>
       </div>
     </header>
   )

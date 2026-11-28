@@ -1,303 +1,148 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react'
-import type { TestType } from '../../types/mouse'
-import { RefreshCw, Play, Pause, Activity } from 'lucide-react'
-import { calculatePollingRate, getConfidenceLevel } from '../../utils/calculations'
-
-interface PollingStats {
-  currentEstimate: number
-  averageEstimate: number
-  maxEstimate: number
-  minEstimate: number
-  samples: number
-  intervalBuffer: number[]
-}
-
-const POLLING_RATES = [125, 250, 500, 1000, 2000, 4000, 8000] as const
+import { useEffect, useRef, useState } from 'react'
+import { Gauge, Pause, Play, RotateCcw } from 'lucide-react'
+import { MetricCard } from '../ui/MetricCard'
 
 export default function PollingRateTest() {
   const [isRunning, setIsRunning] = useState(false)
-  const [mode, setMode] = useState<'continuous' | 'timed'>('continuous')
-  const [durationSeconds, setDurationSeconds] = useState(10)
-  const [stats, setStats] = useState<PollingStats>({
-    currentEstimate: 500,
-    averageEstimate: 500,
-    maxEstimate: 500,
-    minEstimate: 500,
-    samples: 0,
-    intervalBuffer: []
-  })
-
-  const statsRef = useRef<PollingStats>(stats)
-  const startTimeRef = useRef<number | null>(null)
-  const lastMovementTimeRef = useRef(-50)
+  const [currentHz, setCurrentHz] = useState(0)
+  const [peakHz, setPeakHz] = useState(0)
+  const [avgHz, setAvgHz] = useState(0)
+  const [sampleCount, setSampleCount] = useState(0)
+  const timestampsRef = useRef<number[]>([])
+  const hzSamplesRef = useRef<number[]>([])
 
   useEffect(() => {
-    setStats(statsRef.current)
-  }, [stats])
+    if (!isRunning) return
 
-  const handlePointerMove = useCallback((event: PointerEvent) => {
-    if (event.pointerType !== 'mouse') return
+    const handlePointerMove = (event: PointerEvent) => {
+      if (event.pointerType !== 'mouse') return
 
-    const timestamp = performance.now()
+      const now = performance.now()
+      const timestamps = timestampsRef.current
+      timestamps.push(now)
+      if (timestamps.length > 140) timestamps.shift()
 
-    // Calculate interval since last movement
-    let intervalMs = 0
-    if (lastMovementTimeRef.current >= 0) {
-      intervalMs = Math.round((timestamp - lastMovementTimeRef.current) / 2)
-    }
-    lastMovementTimeRef.current = timestamp
+      const intervals = timestamps
+        .slice(1)
+        .map((timestamp, index) => timestamp - timestamps[index])
+        .filter((interval) => interval > 0 && interval <= 20)
 
-    // Update stats reference directly to avoid re-render lag
-    statsRef.current.intervalBuffer.push(intervalMs)
-
-    // Calculate polling rate estimates
-    const result = calculatePollingRate(
-      [...statsRef.current.intervalBuffer],
-      true // Exclude large intervals
-    )
-
-    setStats(result)
-  }, [])
-
-  useEffect(() => {
-    if (!isRunning && mode === 'timed') return
-
-    const handleClick = (event: PointerEvent) => {
-      // Check if this is a movement event (pointerdown can occur without movement)
-      const moved = lastMovementTimeRef.current >= 0
-      if (moved) {
-        setStats({
-          ...calculatePollingRate(
-            [...statsRef.current.intervalBuffer],
-            true
-          ),
-          intervalBuffer: statsRef.current.intervalBuffer.slice(-128).reverse() // Reverse for time display
-        })
-
-        if (!moved) {
-          lastMovementTimeRef.current = performance.now()
-        }
+      if (intervals.length < 5) {
+        setSampleCount(intervals.length)
+        return
       }
+
+      const sorted = [...intervals].sort((a, b) => a - b)
+      const median = sorted[Math.floor(sorted.length / 2)]
+      const hz = median ? Math.round(1000 / median) : 0
+
+      if (hz > 0) {
+        hzSamplesRef.current.push(hz)
+        if (hzSamplesRef.current.length > 200) hzSamplesRef.current.shift()
+        const samples = hzSamplesRef.current
+        const avg = Math.round(samples.reduce((a, b) => a + b, 0) / samples.length)
+        setAvgHz(avg)
+        setPeakHz((prev) => Math.max(prev, hz))
+      }
+
+      setCurrentHz(hz)
+      setSampleCount(intervals.length)
     }
 
-    window.addEventListener('pointermove', handlePointerMove, { passive: false })
+    window.addEventListener('pointermove', handlePointerMove)
     return () => window.removeEventListener('pointermove', handlePointerMove)
-  }, [isRunning, mode])
+  }, [isRunning])
 
   const startTest = () => {
+    timestampsRef.current = []
+    hzSamplesRef.current = []
+    setSampleCount(0)
+    setCurrentHz(0)
+    setPeakHz(0)
+    setAvgHz(0)
     setIsRunning(true)
-    startTimeRef.current = performance.now()
-    setStats({
-      currentEstimate: 500,
-      averageEstimate: 500,
-      maxEstimate: 500,
-      minEstimate: 500,
-      samples: 0,
-      intervalBuffer: []
-    })
   }
 
-  const stopTest = () => {
-    setIsRunning(false)
-    startTimeRef.current = null
-    setStats(statsRef.current)
-  }
+  const stopTest = () => setIsRunning(false)
 
-  const resetTest = () => {
-    setIsRunning(false)
-    startTimeRef.current = null
-    statsRef.current = {
-      currentEstimate: 500,
-      averageEstimate: 500,
-      maxEstimate: 500,
-      minEstimate: 500,
-      samples: 0,
-      intervalBuffer: []
-    }
-    setStats({
-      currentEstimate: 500,
-      averageEstimate: 500,
-      maxEstimate: 500,
-      minEstimate: 500,
-      samples: 0,
-      intervalBuffer: []
-    })
+  const reset = () => {
+    stopTest()
+    timestampsRef.current = []
+    hzSamplesRef.current = []
+    setSampleCount(0)
+    setCurrentHz(0)
+    setPeakHz(0)
+    setAvgHz(0)
   }
-
-  const remainingTime = mode === 'timed' ? durationSeconds - ((Date.now() - startTimeRef.current) / 1000) : null
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-bold text-white mb-2">Polling Rate Analyzer</h2>
-        <p className="text-gray-400">Estimate your mouse's input polling frequency (Hz) based on movement events.</p>
+      <div className="space-y-2">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#dc2626]">Frequency</p>
+        <h2 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">Polling Rate Test</h2>
+        <p className="max-w-2xl text-sm leading-relaxed text-[#949494]">
+          Estimate how often your browser receives mouse movement events. Move your mouse continuously in circles for the most stable reading.
+        </p>
       </div>
 
-      {!isRunning && mode === 'continuous' ? (
-        <button
-          onClick={startTest}
-          className="px-6 py-2 rounded-lg bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/30 transition-colors flex items-center gap-2"
-        >
-          <Play size={18} />
-          Start Test
-        </button>
-      ) : mode === 'continuous' && isRunning ? (
-        <div className="flex gap-3">
-          <button
-            onClick={() => setIsRunning(false)}
-            className="px-6 py-2 rounded-lg bg-red-500/20 border border-red-500/30 text-red-400 hover:bg-red-500/30 transition-colors flex items-center gap-2"
-          >
-            <Pause size={18} />
-            Stop Test
-          </button>
-          <button onClick={resetTest} className="px-6 py-2 rounded-lg bg-slate-700/50 border border-white/10 text-gray-400 hover:bg-slate-700 transition-colors">
-            <RefreshCw size={18} />
-            Reset
-          </button>
-        </div>
-      ) : (
-        <>
-          <div className="flex gap-3 mb-4">
-            {(['continuous', 'timed'] as const).map(m => (
+      <div className="relative overflow-hidden rounded-2xl border border-[#222] bg-[#111] p-6 sm:p-8">
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(220,38,38,0.08),transparent_60%)]" />
+        <div className="relative flex flex-col items-center text-center">
+          <div className={`mb-4 inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-[11px] font-medium tracking-wide ${
+            isRunning ? 'border-[rgba(220,38,38,0.4)] bg-[rgba(220,38,38,0.1)] text-[#ef4444]' : 'border-[#2a2a2a] text-[#888]'
+          }`}>
+            <span className={`h-1.5 w-1.5 rounded-full ${isRunning ? 'bg-[#dc2626] animate-pulse' : 'bg-[#555]'}`} />
+            {isRunning ? 'SAMPLING' : 'READY'}
+          </div>
+
+          <div className="flex items-end gap-3">
+            <span className="text-6xl font-semibold tabular-nums tracking-tight text-white sm:text-7xl">
+              {currentHz || '—'}
+            </span>
+            <span className="mb-2 text-lg text-[#888]">Hz</span>
+          </div>
+          <p className="mt-3 text-sm text-[#888]">{sampleCount} valid intervals collected</p>
+
+          <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+            {!isRunning ? (
               <button
-                key={m}
-                onClick={() => setMode(m)}
-                className={`px-4 py-2 rounded-lg border transition-colors flex items-center gap-2 ${
-                  mode === m
-                    ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-400'
-                    : 'bg-slate-800/60 border-white/10 text-gray-400 hover:bg-slate-700/50'
-                }`}
+                onClick={startTest}
+                className="inline-flex items-center gap-2 rounded-lg bg-[#dc2626] px-5 py-2.5 text-sm font-medium text-white transition-all duration-200 hover:bg-[#ef4444] hover:shadow-[0_0_0_4px_rgba(220,38,38,0.12)]"
               >
-                {m === 'continuous' ? <Activity size={16} /> : <Pause size={16} />}
-                {m === 'continuous' ? 'Continuous Mode' : ` ${durationSeconds}s Test`}
+                <Play size={16} /> Start Test
               </button>
-            ))}
-
-            {mode === 'timed' && (
-              <select
-                value={String(durationSeconds)}
-                onChange={(e) => setDurationSeconds(Number(e.target.value))}
-                className="px-3 py-2 rounded-md bg-slate-700/50 border border-gray-600 text-sm"
+            ) : (
+              <button
+                onClick={stopTest}
+                className="inline-flex items-center gap-2 rounded-lg border border-[#333] bg-[#181818] px-5 py-2.5 text-sm font-medium text-white transition-colors duration-200 hover:border-[#444] hover:bg-[#1e1e1e]"
               >
-                {[1, 5, 10, 30].map(s => (
-                  <option key={s} value={s}>{s}s</option>
-                ))}
-              </select>
+                <Pause size={16} /> Stop
+              </button>
             )}
-
-            <button onClick={resetTest} className="px-6 py-2 rounded-lg bg-slate-700/50 border border-white/10 text-gray-400 hover:bg-slate-700 transition-colors">
-              <RefreshCw size={18} />
+            <button
+              onClick={reset}
+              className="inline-flex items-center gap-2 rounded-lg border border-[#2a2a2a] px-5 py-2.5 text-sm font-medium text-[#bdbdbd] transition-colors duration-200 hover:border-[#3a3a3a] hover:text-white"
+            >
+              <RotateCcw size={16} /> Reset
             </button>
           </div>
-
-          <p className="text-sm text-gray-500 italic">
-            Note: Polling rate is estimated based on browser-reported event timestamps.
-            Browser scheduling and OS behavior may affect accuracy. Results are estimates only.
-          </p>
-        </>
-      )}
-
-      {/* Main Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <MetricCard label="Current Rate" value={stats.currentEstimate} color="emerald" />
-        <MetricCard label="Average Rate" value={stats.averageEstimate} color="cyan" />
-        <MetricCard label="Max Observed" value={stats.maxEstimate} color="amber" />
-        <MetricCard label="Min Observed" value={stats.minEstimate} color="purple" />
-      </div>
-
-      <div className="grid grid-cols-2 gap-4">
-        <div className="p-4 bg-slate-800/60 rounded-lg border border-white/5">
-          <h3 className="text-sm font-medium text-gray-400 mb-2 flex items-center gap-2">
-            <Activity size={16} /> Samples Collected
-          </h3>
-          <p className={`text-2xl font-bold ${stats.samples > 50 ? 'text-emerald-400' : stats.samples > 20 ? 'text-amber-400' : 'text-red-400'}`}>
-            {stats.samples}
-          </p>
-        </div>
-
-        <div className="p-4 bg-slate-800/60 rounded-lg border border-white/5">
-          <h3 className="text-sm font-medium text-gray-400 mb-2 flex items-center gap-2">
-            <span>Confidence</span>
-          </h3>
-          <p className={`text-2xl font-bold ${
-            getConfidenceLevel(stats.samples) === 'high' ? 'text-emerald-400' :
-            getConfidenceLevel(stats.samples) === 'medium' ? 'text-amber-400' :
-            'text-red-400'
-          }`}>
-            {getConfidenceLevel(stats.samples).toUpperCase()}
-          </p>
         </div>
       </div>
 
-      {/* Reference Markers */}
-      <div className="p-6 bg-slate-800/60 rounded-lg border border-white/5">
-        <h3 className="text-sm font-medium text-gray-400 mb-4">Polling Rate Reference</h3>
-        <div className="flex justify-between items-center gap-2 text-xs text-gray-500">
-          <span>8K Hz</span>
-          <div className="h-1 flex-1 bg-gray-700 rounded"></div>
-          <span>4K Hz</span>
-          <div className="h-1 flex-1 bg-gray-700 rounded"></div>
-          <span>2K Hz</span>
-          <div className="h-1 flex-1 bg-gray-700 rounded"></div>
-          <span>1K Hz</span>
-          <div className="h-1 flex-1 bg-gray-700 rounded"></div>
-          <span>500 Hz</span>
-          <div className="h-1 flex-1 bg-gray-700 rounded"></div>
-          <span>250 Hz</span>
-          <div className="h-1 flex-1 bg-gray-700 rounded"></div>
-          <span>125 Hz</span>
-        </div>
+      <div className="grid gap-4 sm:grid-cols-3">
+        <MetricCard label="Current" value={currentHz || '—'} hint="Median-based estimate" accent={currentHz > 0} />
+        <MetricCard label="Average" value={avgHz || '—'} hint="Across sampled readings" />
+        <MetricCard label="Peak" value={peakHz || '—'} hint="Highest observed estimate" />
       </div>
 
-      {/* Event Timeline */}
-      {stats.intervalBuffer.length > 0 && (
-        <div className="p-4 bg-slate-800/60 rounded-lg border border-white/5">
-          <h3 className="text-sm font-medium text-gray-400 mb-3">Recent Intervals (ms)</h3>
-          <div className="flex flex-wrap gap-1 h-24 items-center content-start overflow-hidden py-2">
-            {stats.intervalBuffer.slice(-32).reverse().map((interval, idx) => (
-              <span
-                key={idx}
-                className={`px-1.5 py-0.5 text-xs rounded ${
-                  interval > 6 ? 'bg-gray-700/50 text-gray-400' :
-                  interval <= 3 && Math.round(1000 / (interval / 2)) >= 2500 ? 'bg-emerald-500/30 text-emerald-400' :
-                  'bg-amber-500/30 text-amber-400'
-                }`}
-              >
-                {Math.round(interval)}ms
-              </span>
-            ))}
-          </div>
+      <div className="rounded-xl border border-[#222] bg-[#111] p-4 text-sm text-[#888]">
+        <div className="flex items-start gap-3">
+          <Gauge size={16} className="mt-0.5 shrink-0 text-[#dc2626]" />
+          <p className="leading-relaxed">
+            Browser event timing is not a direct USB polling-rate measurement. OS scheduling, browser throttling, and display refresh can affect the estimate.
+          </p>
         </div>
-      )}
-
-      <p className="text-xs text-gray-500">
-        Important: Browser-based measurements cannot verify actual USB polling rates.
-        OS input handling and browser scheduling may affect results. Always test on your specific hardware setup for accurate calibration.
-      </p>
-    </div>
-  )
-}
-
-interface MetricCardProps {
-  label: string
-  value: number | string
-  color: 'emerald' | 'cyan' | 'amber' | 'purple'
-}
-
-function MetricCard({ label, value, color }: MetricCardProps) {
-  const colorClasses = {
-    emerald: 'text-emerald-400 border-emerald-500/30 bg-emerald-500/10',
-    cyan: 'text-cyan-400 border-cyan-500/30 bg-cyan-500/10',
-    amber: 'text-amber-400 border-amber-500/30 bg-amber-500/10',
-    purple: 'text-purple-400 border-purple-500/30 bg-purple-500/10'
-  }
-
-  return (
-    <div className="p-4 bg-[#2d3f5e] rounded-lg border border-gray-700">
-      <h3 className="text-sm font-medium text-gray-400 mb-2">{label}</h3>
-      <p className={`text-2xl font-bold ${colorClasses[color].split(' ')[1]}`}>
-        {typeof value === 'number' ? Math.round(value) : value}
-      </p>
+      </div>
     </div>
   )
 }

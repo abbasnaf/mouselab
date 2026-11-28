@@ -1,6 +1,6 @@
-import React, { useState, useRef, useEffect } from 'react'
-import type { TestType } from '../../types/mouse'
-import { RefreshCw, Play, Pause, ArrowUp, ArrowDown, Activity } from 'lucide-react'
+import { useState, useEffect } from 'react'
+import { ArrowDown, ArrowUp, Pause, Play, RotateCcw } from 'lucide-react'
+import { MetricCard } from '../ui/MetricCard'
 
 export default function ScrollTest() {
   const [isRunning, setIsRunning] = useState(false)
@@ -10,222 +10,124 @@ export default function ScrollTest() {
     downwardMovement: 0,
     maxDelta: 0,
     avgDelta: 0,
-    currentDelta: 0
   })
-
-  const scrollDeltasRef = useRef<number[]>([])
-  const lastScrollTimeRef = useRef(0)
+  const [recentDeltas, setRecentDeltas] = useState<number[]>([])
 
   useEffect(() => {
-    setScrollData({ ...scrollData })
-  }, [scrollData])
-
-  // Non-passive wheel listener to prevent default behavior during test
-  useEffect(() => {
-    if (!isRunning || scrollData.events > 0 && lastScrollTimeRef.current === 0) return
+    if (!isRunning) return
 
     const handleWheel = (event: WheelEvent) => {
-      if (event.pointerType !== 'mouse') return
-
-      // Prevent scrolling for a dedicated test area
-      // In a real app, this would use pointer-events-none overlay
       event.preventDefault()
+      const delta = Math.abs(event.deltaY) + Math.abs(event.deltaX)
+      const yDelta = Math.abs(event.deltaY)
+      const downward = event.deltaY > 0 ? yDelta : 0
+      const upward = event.deltaY < 0 ? yDelta : 0
 
-      const now = performance.now()
-      const delta = Math.abs(event.deltaY ?? 0) + Math.abs(event.deltaX ?? 0)
-
-      if (delta > 1 || delta === 0 && now > lastScrollTimeRef.current + 100) {
-        // Count as scroll event
-        setScrollData(prev => ({
-          ...prev,
-          events: prev.events + 1,
-          maxDelta: Math.max(prev.maxDelta, delta),
-          avgDelta: delta
-        }))
-
-        scrollDeltasRef.current.push(delta)
-      }
-
-      lastScrollTimeRef.current = now
+      setRecentDeltas((prev) => [...prev, delta].slice(-64))
+      setScrollData((previous) => {
+        const events = previous.events + 1
+        return {
+          events,
+          maxDelta: Math.max(previous.maxDelta, delta),
+          avgDelta: (previous.avgDelta * previous.events + delta) / events,
+          upwardMovement: previous.upwardMovement + upward,
+          downwardMovement: previous.downwardMovement + downward,
+        }
+      })
     }
 
     window.addEventListener('wheel', handleWheel, { passive: false })
-
     return () => window.removeEventListener('wheel', handleWheel)
-  }, [isRunning, scrollData.events])
+  }, [isRunning])
 
-  const startTest = () => {
-    setIsRunning(true)
-    setScrollData({
-      events: 0,
-      upwardMovement: 0,
-      downwardMovement: 0,
-      maxDelta: 0,
-      avgDelta: 0,
-      currentDelta: 0
-    })
-    scrollDeltasRef.current = []
-    lastScrollTimeRef.current = 0
-  }
-
-  const stopTest = () => {
+  const reset = () => {
     setIsRunning(false)
-    setScrollData({ ...scrollData })
-    scrollDeltasRef.current = []
-  }
-
-  const resetTest = () => {
-    setIsRunning(false)
-    setScrollData({
-      events: 0,
-      upwardMovement: 0,
-      downwardMovement: 0,
-      maxDelta: 0,
-      avgDelta: 0,
-      currentDelta: 0
-    })
+    setRecentDeltas([])
+    setScrollData({ events: 0, upwardMovement: 0, downwardMovement: 0, maxDelta: 0, avgDelta: 0 })
   }
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-bold text-white mb-2">Scroll Wheel Analyzer</h2>
-        <p className="text-gray-400">Monitor scroll wheel input for direction, delta values, and frequency.</p>
+      <div className="space-y-2">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#dc2626]">Scroll Wheel</p>
+        <h2 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">Scroll Test</h2>
+        <p className="max-w-2xl text-sm leading-relaxed text-[#949494]">
+          Monitor scroll direction, delta magnitude, and event consistency. Start the test and use your scroll wheel anywhere on the page.
+        </p>
       </div>
 
-      {!isRunning && (
-        <button
-          onClick={startTest}
-          className="px-6 py-2 rounded-lg bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/30 transition-colors flex items-center gap-2"
-        >
-          <Play size={18} />
-          Start Test
+      <div className="flex flex-wrap gap-3">
+        {!isRunning ? (
+          <button onClick={() => setIsRunning(true)} className="inline-flex items-center gap-2 rounded-lg bg-[#dc2626] px-5 py-2.5 text-sm font-medium text-white transition-all duration-200 hover:bg-[#ef4444]">
+            <Play size={16} /> Start
+          </button>
+        ) : (
+          <button onClick={() => setIsRunning(false)} className="inline-flex items-center gap-2 rounded-lg border border-[#333] bg-[#181818] px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#1f1f1f]">
+            <Pause size={16} /> Stop
+          </button>
+        )}
+        <button onClick={reset} className="inline-flex items-center gap-2 rounded-lg border border-[#2a2a2a] px-4 py-2.5 text-sm font-medium text-[#bdbdbd] transition-colors hover:border-[#3a3a3a] hover:text-white">
+          <RotateCcw size={16} /> Reset
         </button>
-      )}
-
-      {isRunning && (
-        <div className="flex gap-3">
-          <button
-            onClick={() => setIsRunning(false)}
-            className="px-6 py-2 rounded-lg bg-red-500/20 border border-red-500/30 text-red-400 hover:bg-red-500/30 transition-colors flex items-center gap-2"
-          >
-            <Pause size={18} />
-            Stop Test
-          </button>
-
-          <button onClick={resetTest} className="px-6 py-2 rounded-lg bg-slate-700/50 border border-white/10 text-gray-400 hover:bg-slate-700 transition-colors">
-            <RefreshCw size={18} />
-          </button>
-        </div>
-      )}
-
-      {/* Scroll Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-        <MetricCard label="Total Events" value={scrollData.events} color="emerald" />
-        <MetricCard label="Max Delta" value={Math.round(scrollData.maxDelta)} color="cyan" />
-        <MetricCard label="Avg Delta" value={Math.round(scrollData.avgDelta)} color="amber" />
-        <MetricCard label="Upward Pixels" value={scrollData.upwardMovement} color="purple" />
-        <MetricCard label="Downward Pixels" value={scrollData.downwardMovement} color="emerald" />
       </div>
 
-      {/* Delta Visualization */}
-      {scrollDeltasRef.current.length > 0 && (
-        <div className="p-4 bg-slate-800/60 rounded-lg border border-white/5">
-          <h3 className="text-sm font-medium text-gray-400 mb-3 flex items-center gap-2">
-            <Activity size={16} /> Recent Scroll Deltas (pixels)
-          </h3>
-          <div className="flex flex-wrap gap-1 h-24 items-center content-start overflow-hidden py-2">
-            {scrollDeltasRef.current.slice(-32).reverse().map((delta, idx) => (
-              <span
-                key={idx}
-                className={`px-1.5 py-0.5 text-xs rounded flex items-center justify-center ${
-                  Math.round(delta) > 100
-                    ? 'bg-emerald-500/30 text-emerald-400'
-                    : Math.round(delta) > 50
-                    ? 'bg-cyan-500/30 text-cyan-400'
-                    : 'bg-gray-700/50 text-gray-400'
-                }`}
-              >
-                {Math.round(delta)}px
-              </span>
-            ))}
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+        <MetricCard label="Events" value={scrollData.events} accent={scrollData.events > 0} />
+        <MetricCard label="Max Delta" value={scrollData.maxDelta ? Math.round(scrollData.maxDelta) : '—'} />
+        <MetricCard label="Avg Delta" value={scrollData.avgDelta ? Math.round(scrollData.avgDelta) : '—'} />
+        <MetricCard label="Upward" value={Math.round(scrollData.upwardMovement)} />
+        <MetricCard label="Downward" value={Math.round(scrollData.downwardMovement)} />
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-2">
+        <div className="rounded-xl border border-[#222] bg-[#111] p-5">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#2a2a2a] bg-[#0d0d0d] text-[#ef4444]"><ArrowUp size={18} /></div>
+              <div>
+                <div className="text-sm text-[#888]">Upward movement</div>
+                <div className="text-2xl font-semibold tabular-nums text-white">{Math.round(scrollData.upwardMovement)}</div>
+              </div>
+            </div>
+            <span className="text-xs text-[#666]">px</span>
           </div>
         </div>
-      )}
-
-      {/* Scroll Indicator */}
-      <div className="flex items-center justify-between p-4 bg-slate-800/60 rounded-lg border border-white/5">
-        <button
-          onClick={() => {
-            setScrollData(prev => ({
-              ...prev,
-              downwardMovement: prev.downwardMovement + 10,
-              maxDelta: Math.max(prev.maxDelta, 10),
-              avgDelta: Math.max(prev.avgDelta, 10)
-            }))
-          }}
-          className={`p-3 rounded-lg transition-colors ${
-            scrollData.downwardMovement > 0
-              ? 'bg-emerald-500/20 border border-emerald-500/30'
-              : 'bg-gray-700/30 border border-gray-600 opacity-40'
-          }`}
-        >
-          <ArrowDown size={24} />
-        </button>
-
-        <div className="flex flex-col items-center gap-1">
-          <span className={`text-sm font-medium ${scrollData.downwardMovement > 0 ? 'text-emerald-400' : 'text-gray-500'}`}>
-            {Math.round(scrollData.downwardMovement)} px
-          </span>
+        <div className="rounded-xl border border-[#222] bg-[#111] p-5">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#2a2a2a] bg-[#0d0d0d] text-[#ef4444]"><ArrowDown size={18} /></div>
+              <div>
+                <div className="text-sm text-[#888]">Downward movement</div>
+                <div className="text-2xl font-semibold tabular-nums text-white">{Math.round(scrollData.downwardMovement)}</div>
+              </div>
+            </div>
+            <span className="text-xs text-[#666]">px</span>
+          </div>
         </div>
-
-        <button
-          onClick={() => {
-            setScrollData(prev => ({
-              ...prev,
-              upwardMovement: prev.upwardMovement + 10,
-              maxDelta: Math.max(prev.maxDelta, 10),
-              avgDelta: Math.max(prev.avgDelta, 10)
-            }))
-          }}
-          className={`p-3 rounded-lg transition-colors ${
-            scrollData.upwardMovement > 0
-              ? 'bg-cyan-500/20 border border-cyan-500/30'
-              : 'bg-gray-700/30 border border-gray-600 opacity-40'
-          }`}
-        >
-          <ArrowUp size={24} />
-        </button>
       </div>
 
-      <p className="text-xs text-gray-500">
-        Note: Scroll delta values are reported in the native coordinate system of the device.
-        Cross-device delta consistency may vary. Browser scrolling behavior can affect measurements.
-      </p>
-    </div>
-  )
-}
+      <div className="rounded-xl border border-[#222] bg-[#111] p-4">
+        <h3 className="mb-3 text-[11px] font-medium uppercase tracking-[0.16em] text-[#888]">Recent deltas</h3>
+        <div className="flex min-h-12 flex-wrap gap-1.5">
+          {recentDeltas.slice(-48).map((delta, idx) => (
+            <span
+              key={`${idx}-${delta}`}
+              className={`rounded-md border px-2 py-1 text-xs tabular-nums ${
+                delta > 100
+                  ? 'border-[rgba(220,38,38,0.35)] bg-[rgba(220,38,38,0.1)] text-[#f87171]'
+                  : 'border-[#2a2a2a] bg-[#161616] text-[#9a9a9a]'
+              }`}
+            >
+              {Math.round(delta)}
+            </span>
+          ))}
+          {recentDeltas.length === 0 && <span className="text-sm text-[#666]">No scroll events yet.</span>}
+        </div>
+      </div>
 
-interface MetricCardProps {
-  label: string
-  value: number | string
-  color: 'emerald' | 'cyan' | 'amber' | 'purple'
-}
-
-function MetricCard({ label, value, color }: MetricCardProps) {
-  const colorClasses = {
-    emerald: 'text-emerald-400 border-emerald-500/30 bg-emerald-500/10',
-    cyan: 'text-cyan-400 border-cyan-500/30 bg-cyan-500/10',
-    amber: 'text-amber-400 border-amber-500/30 bg-amber-500/10',
-    purple: 'text-purple-400 border-purple-500/30 bg-purple-500/10'
-  }
-
-  return (
-    <div className="p-4 bg-[#2d3f5e] rounded-lg border border-gray-700">
-      <h3 className="text-sm font-medium text-gray-400 mb-2">{label}</h3>
-      <p className={`text-2xl font-bold ${colorClasses[color].split(' ')[1]}`}>
-        {typeof value === 'number' ? Math.round(value) : value}
-      </p>
+      <div className="rounded-xl border border-[#222] bg-[#111] p-4 text-sm leading-relaxed text-[#888]">
+        Scroll delta units vary by browser, input device, and OS settings. Use this test to compare behavior and spot irregularities, not as an absolute physical measurement.
+      </div>
     </div>
   )
 }

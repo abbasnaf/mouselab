@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useCallback } from 'react'
-import { Zap, ArrowLeft, ArrowRight, RefreshCw, Play, Pause } from 'lucide-react'
-import type { TestType } from '../../types/mouse'
+import { useState, useEffect, useRef } from 'react'
+import { Pause, Play, RotateCcw } from 'lucide-react'
+import { MetricCard } from '../ui/MetricCard'
 
 interface ClickStats {
   totalClicks: number
@@ -10,20 +10,12 @@ interface ClickStats {
   averageInterval: number
   fastestInterval: number
   slowestInterval: number
-  clickRate?: number
-  maxClickRate?: number
-}
-
-interface ClickTestData {
-  clicks: number[]
-  lastClickTime: number | null
-  intervalBuffer: number[]
+  intervals: number[]
 }
 
 const CLICK_TEST_DURATIONS = [5, 10, 30, 60] as const
 
 export default function ClickTest() {
-  // We'll track data directly since each test has its own state
   const [stats, setStats] = useState<ClickStats>({
     totalClicks: 0,
     leftClicks: 0,
@@ -32,242 +24,170 @@ export default function ClickTest() {
     averageInterval: 0,
     fastestInterval: 0,
     slowestInterval: 0,
-    clickRate: undefined,
-    maxClickRate: undefined
+    intervals: [],
   })
-
   const [isRunning, setIsRunning] = useState(false)
-  const [durationSeconds, setDurationSeconds] = useState(10)
-  const [testEndTime, setTestEndTime] = useState<number | null>(null)
+  const [durationSeconds, setDurationSeconds] = useState<(typeof CLICK_TEST_DURATIONS)[number]>(10)
+  const [timeLeft, setTimeLeft] = useState(10)
   const [cps, setCps] = useState(0)
 
-  // Store clicks in a ref for performance
-  const clickDataRef = useRef<{
-    total: number
-    left: number
-    right: number
-    middle: number
-    intervals: number[]
-    lastTime: number | null
-  }>({
-    total: 0,
-    left: 0,
-    right: 0,
-    middle: 0,
-    intervals: [],
-    lastTime: null
-  })
+  const clickDataRef = useRef({ total: 0, lastTime: null as number | null })
+  const startTimeRef = useRef(0)
 
   useEffect(() => {
-    setStats(calculateClickStats(clickDataRef.current))
-  }, [clickDataRef.current])
+    if (!isRunning) return
 
-  const handlePointerDown = useCallback((event: PointerEvent) => {
-    if (event.pointerType !== 'mouse') return
+    const handlePointerDown = (event: PointerEvent) => {
+      if (event.pointerType !== 'mouse' || ![0, 1, 2].includes(event.button)) return
 
-    if (!isRunning && durationSeconds === 10) return // Skip clicks before start
+      const now = performance.now()
+      const interval = clickDataRef.current.lastTime === null ? null : now - clickDataRef.current.lastTime
+      clickDataRef.current.total += 1
+      clickDataRef.current.lastTime = now
 
-    const timestamp = performance.now()
-
-    // Track intervals between clicks
-    if (clickDataRef.current.lastTime !== null) {
-      const interval = Math.round((timestamp - clickDataRef.current.lastTime) / 10)
-      clickDataRef.current.intervals.push(interval)
-
-      if (clickDataRef.current.intervals.length > 256) {
-        clickDataRef.current.intervals.shift() // Keep last 256 intervals
-      }
+      setStats((previous) => {
+        const intervals = interval === null ? previous.intervals : [...previous.intervals, interval].slice(-256)
+        return {
+          totalClicks: previous.totalClicks + 1,
+          leftClicks: previous.leftClicks + (event.button === 0 ? 1 : 0),
+          rightClicks: previous.rightClicks + (event.button === 2 ? 1 : 0),
+          middleClicks: previous.middleClicks + (event.button === 1 ? 1 : 0),
+          averageInterval: intervals.length > 0 ? intervals.reduce((sum, value) => sum + value, 0) / intervals.length : 0,
+          fastestInterval: intervals.length > 0 ? Math.min(...intervals) : 0,
+          slowestInterval: intervals.length > 0 ? Math.max(...intervals) : 0,
+          intervals,
+        }
+      })
     }
 
-    // Track clicks by button
-    if (event.button === 0) { // Left click
-      setStats(prev => ({ ...prev, leftClicks: prev.leftClicks + 1 }))
-    } else if (event.button === 2) { // Right click
-      setStats(prev => ({ ...prev, rightClicks: prev.rightClicks + 1 }))
-    } else if (event.button === 1) { // Middle click
-      setStats(prev => ({ ...prev, middleClicks: prev.middleClicks + 1 }))
-    }
-
-    setStats(prev => ({ ...prev, totalClicks: prev.totalClicks + 1 }))
+    window.addEventListener('pointerdown', handlePointerDown)
+    return () => window.removeEventListener('pointerdown', handlePointerDown)
   }, [isRunning])
 
   useEffect(() => {
-    if (isRunning && testEndTime) {
-      const interval = setInterval(() => {
-        const currentCPS = calculateCPS(
-          clickDataRef.current.total,
-          durationSeconds - (performance.now() - testEndTime! / 1000)
-        )
-        setCps(currentCPS)
-      }, 500)
+    if (!isRunning) return
 
-      return () => clearInterval(interval)
-    }
-  }, [isRunning, testEndTime, durationSeconds])
+    const timer = window.setInterval(() => {
+      const elapsedSeconds = (performance.now() - startTimeRef.current) / 1000
+      const remaining = Math.max(0, durationSeconds - elapsedSeconds)
+      setTimeLeft(Math.ceil(remaining))
+      setCps(elapsedSeconds > 0 ? Math.round((clickDataRef.current.total / elapsedSeconds) * 100) / 100 : 0)
+      if (remaining <= 0) setIsRunning(false)
+    }, 100)
+
+    return () => window.clearInterval(timer)
+  }, [isRunning, durationSeconds])
 
   const startTest = () => {
-    setDurationSeconds(durationSeconds === 10 ? 30 : 10)
-    setTestEndTime(performance.now())
-    setIsRunning(true)
+    clickDataRef.current = { total: 0, lastTime: null }
+    startTimeRef.current = performance.now()
+    setTimeLeft(durationSeconds)
     setStats({
-      totalClicks: 0,
-      leftClicks: 0,
-      rightClicks: 0,
-      middleClicks: 0,
-      averageInterval: 0,
-      fastestInterval: 0,
-      slowestInterval: 0,
-      clickRate: undefined,
-      maxClickRate: undefined
+      totalClicks: 0, leftClicks: 0, rightClicks: 0, middleClicks: 0,
+      averageInterval: 0, fastestInterval: 0, slowestInterval: 0, intervals: [],
     })
     setCps(0)
-    window.removeEventListener('pointerdown', handlePointerDown)
+    setIsRunning(true)
   }
 
-  const stopTest = () => {
-    setIsRunning(false)
-    setTestEndTime(null)
-    window.removeEventListener('pointerdown', handlePointerDown)
-  }
+  const stopTest = () => setIsRunning(false)
 
   const resetTest = () => {
     setIsRunning(false)
-    setTestEndTime(null)
+    setTimeLeft(durationSeconds)
     setStats({
-      totalClicks: 0,
-      leftClicks: 0,
-      rightClicks: 0,
-      middleClicks: 0,
-      averageInterval: 0,
-      fastestInterval: 0,
-      slowestInterval: 0,
-      clickRate: undefined,
-      maxClickRate: undefined
+      totalClicks: 0, leftClicks: 0, rightClicks: 0, middleClicks: 0,
+      averageInterval: 0, fastestInterval: 0, slowestInterval: 0, intervals: [],
     })
+    clickDataRef.current = { total: 0, lastTime: null }
     setCps(0)
-    setDurationSeconds(10)
-    window.removeEventListener('pointerdown', handlePointerDown)
-  }
-
-  const calculateCPS = (clicks: number, seconds: number): number => {
-    return Math.round((clicks / seconds) * 100) / 100
   }
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-bold text-white mb-2">Click Activity Monitor</h2>
-        <p className="text-gray-400">Track click frequency, timing, and button activity in real-time.</p>
+      <div className="space-y-2">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#dc2626]">Speed</p>
+        <h2 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">Click Test</h2>
+        <p className="max-w-2xl text-sm leading-relaxed text-[#949494]">
+          Measure click speed and interval consistency. Choose a duration, start the test, and click anywhere on the page.
+        </p>
       </div>
 
-      {!isRunning ? (
-        <div className="flex gap-3">
-          {CLICK_TEST_DURATIONS.map(secs => (
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="flex rounded-lg border border-[#262626] bg-[#111] p-1">
+          {CLICK_TEST_DURATIONS.map((secs) => (
             <button
               key={secs}
-              onClick={() => setDurationSeconds(secs)}
-              className={`px-4 py-2 rounded-lg border transition-colors ${
-                durationSeconds === secs
-                  ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-400'
-                  : 'bg-slate-800/60 border-white/10 text-gray-400 hover:bg-slate-700/50'
-              }`}
+              onClick={() => { if (!isRunning) { setDurationSeconds(secs); setTimeLeft(secs) } }}
+              disabled={isRunning}
+              className={`rounded-md px-3 py-1.5 text-sm transition-colors duration-200 ${
+                durationSeconds === secs ? 'bg-[#dc2626] text-white' : 'text-[#9a9a9a] hover:text-white'
+              } disabled:opacity-50`}
             >
-              {secs}s Test
+              {secs}s
             </button>
           ))}
-
-          <button
-            onClick={startTest}
-            disabled={!isRunning && !testEndTime}
-            className="px-6 py-2 rounded-lg bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/30 transition-colors flex items-center gap-2 disabled:opacity-50"
-          >
-            <Play size={18} />
-            Start Test
-          </button>
         </div>
-      ) : (
-        <div className="flex gap-3">
-          <button
-            onClick={stopTest}
-            className="px-6 py-2 rounded-lg bg-red-500/20 border border-red-500/30 text-red-400 hover:bg-red-500/30 transition-colors flex items-center gap-2"
-          >
-            <Pause size={18} />
-            Stop Test
-          </button>
 
-          <button onClick={resetTest} className="px-6 py-2 rounded-lg bg-slate-700/50 border border-white/10 text-gray-400 hover:bg-slate-700 transition-colors">
-            <RefreshCw size={18} />
-            Reset
+        {!isRunning ? (
+          <button onClick={startTest} className="inline-flex items-center gap-2 rounded-lg bg-[#dc2626] px-5 py-2.5 text-sm font-medium text-white transition-all duration-200 hover:bg-[#ef4444]">
+            <Play size={16} /> Start
           </button>
-        </div>
-      )}
-
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <MetricCard label="Total Clicks" value={stats.totalClicks} color="emerald" />
-        <MetricCard label="Left Clicks" value={stats.leftClicks} color="cyan" />
-        <MetricCard label="Right Clicks" value={stats.rightClicks} color="amber" />
-        <MetricCard label="Middle Clicks" value={stats.middleClicks} color="purple" />
+        ) : (
+          <button onClick={stopTest} className="inline-flex items-center gap-2 rounded-lg border border-[#333] bg-[#181818] px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#1f1f1f]">
+            <Pause size={16} /> Stop
+          </button>
+        )}
+        <button onClick={resetTest} className="inline-flex items-center gap-2 rounded-lg border border-[#2a2a2a] px-4 py-2.5 text-sm font-medium text-[#bdbdbd] transition-colors hover:border-[#3a3a3a] hover:text-white">
+          <RotateCcw size={16} /> Reset
+        </button>
       </div>
 
-      {isRunning && (
-        <>
-          <MetricCard label="Click Rate (CPS)" value={cps || '--'} color="emerald" subtitle={`${durationSeconds}s remaining`} />
-
-          <MetricCard label="Average Interval" value={stats.averageInterval > 0 ? `${Math.round(stats.averageInterval)}ms` : '--'} color="cyan" />
-          <MetricCard label="Fastest Interval" value={stats.fastestInterval > 0 ? `${Math.round(stats.fastestInterval)}ms` : '--'} color="amber" />
-          <MetricCard label="Slowest Interval" value={stats.slowestInterval > 0 ? `${Math.round(stats.slowestInterval)}ms` : '--'} color="purple" />
-
-          <div className="p-4 bg-slate-800/60 rounded-lg border border-white/5">
-            <h3 className="text-sm font-medium text-gray-400 mb-3">Click Timeline</h3>
-            <div className="flex flex-wrap gap-1 h-24 items-center content-start overflow-hidden py-2">
-              {stats.intervals.slice(-32).map((interval, idx) => (
-                <span
-                  key={idx}
-                  className={`px-1.5 py-0.5 text-xs rounded ${
-                    interval < 150
-                      ? 'bg-emerald-500/30 text-emerald-400'
-                      : 'bg-slate-700/50 text-gray-400'
-                  }`}
-                >
-                  {Math.round(interval)}ms
-                </span>
-              ))}
-            </div>
+      <div className="rounded-2xl border border-[#222] bg-[#111] p-6 sm:p-8">
+        <div className="flex flex-col items-center justify-center gap-2 text-center">
+          <div className={`text-[11px] font-medium uppercase tracking-[0.2em] ${isRunning ? 'text-[#ef4444]' : 'text-[#777]'}`}>
+            {isRunning ? `${timeLeft}s remaining` : 'Click anywhere when running'}
           </div>
-        </>
-      )}
+          <div className="flex items-end gap-2">
+            <span className="text-6xl font-semibold tabular-nums tracking-tight text-white">{stats.totalClicks}</span>
+            <span className="mb-2 text-[#888]">clicks</span>
+          </div>
+          <div className="text-sm text-[#949494]">
+            <span className="font-medium text-white tabular-nums">{cps.toFixed(2)}</span> CPS
+          </div>
+        </div>
+      </div>
 
-      <p className="text-xs text-gray-500">
-        Note: Click rate is calculated in clicks per second (CPS). Intervals are measured in milliseconds between consecutive clicks.
-      </p>
-    </div>
-  )
-}
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <MetricCard label="Left" value={stats.leftClicks} />
+        <MetricCard label="Right" value={stats.rightClicks} />
+        <MetricCard label="Middle" value={stats.middleClicks} />
+        <MetricCard label="Avg Interval" value={stats.averageInterval > 0 ? `${Math.round(stats.averageInterval)} ms` : '—'} accent />
+      </div>
 
-interface MetricCardProps {
-  label: string
-  value: number | string
-  color: 'emerald' | 'cyan' | 'amber' | 'purple'
-  subtitle?: string
-}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <MetricCard label="Fastest Interval" value={stats.fastestInterval > 0 ? `${Math.round(stats.fastestInterval)} ms` : '—'} />
+        <MetricCard label="Slowest Interval" value={stats.slowestInterval > 0 ? `${Math.round(stats.slowestInterval)} ms` : '—'} />
+      </div>
 
-function MetricCard({ label, value, color, subtitle }: MetricCardProps) {
-  const colorClasses = {
-    emerald: 'text-emerald-400 border-emerald-500/30 bg-emerald-500/10',
-    cyan: 'text-cyan-400 border-cyan-500/30 bg-cyan-500/10',
-    amber: 'text-amber-400 border-amber-500/30 bg-amber-500/10',
-    purple: 'text-purple-400 border-purple-500/30 bg-purple-500/10'
-  }
-
-  return (
-    <div className="p-4 bg-[#2d3f5e] rounded-lg border border-gray-700">
-      <h3 className="text-sm font-medium text-gray-400 mb-2">{label}</h3>
-      <p className={`text-2xl font-bold ${colorClasses[color].split(' ')[1]}`}>
-        {typeof value === 'number' ? Math.round(value) : value}
-      </p>
-      {subtitle && (
-        <p className="mt-1 text-xs text-gray-500">{subtitle}</p>
-      )}
+      <div className="rounded-xl border border-[#222] bg-[#111] p-4">
+        <h3 className="mb-3 text-[11px] font-medium uppercase tracking-[0.16em] text-[#888]">Recent intervals</h3>
+        <div className="flex min-h-12 flex-wrap gap-1.5">
+          {stats.intervals.slice(-40).map((interval, idx) => (
+            <span
+              key={`${idx}-${interval}`}
+              className={`rounded-md border px-2 py-1 text-xs tabular-nums ${
+                interval < 120
+                  ? 'border-[rgba(220,38,38,0.35)] bg-[rgba(220,38,38,0.1)] text-[#f87171]'
+                  : 'border-[#2a2a2a] bg-[#161616] text-[#9a9a9a]'
+              }`}
+            >
+              {Math.round(interval)}ms
+            </span>
+          ))}
+          {stats.intervals.length === 0 && <span className="text-sm text-[#666]">No clicks recorded yet.</span>}
+        </div>
+      </div>
     </div>
   )
 }

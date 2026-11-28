@@ -1,6 +1,3 @@
-/// <reference types="react" />
-/// <reference types="react-dom" />
-
 declare module '*.scss' {
   const content: string;
   export default content;

@@ -1,328 +1,183 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react'
-import type { TestType, InputEventData as InputEventData, MouseButton } from '../../types/mouse'
-import { Play, Pause, RefreshCw, Copy } from 'lucide-react'
+import { useState, useEffect } from 'react'
+import type { InputEventData, MouseButton } from '../../types/mouse'
+import { Download, Pause, Play, RotateCcw } from 'lucide-react'
+import { MetricCard } from '../ui/MetricCard'
 
 type EventType = 'pointermove' | 'click' | 'dblclick' | 'wheel' | 'contextmenu' | 'auxclick' | 'pointerdown' | 'pointerup'
 
-interface InputMonitorProps {}
+const MAX_EVENTS = 60
+
+function buttonNumberToName(button: number): MouseButton {
+  switch (button) {
+    case 0: return 'left'
+    case 1: return 'middle'
+    case 2: return 'right'
+    case 3: return 'side1'
+    case 4: return 'side2'
+    default: return 'left'
+  }
+}
 
 export default function InputMonitor() {
   const [isRunning, setIsRunning] = useState(false)
   const [eventHistory, setEventHistory] = useState<InputEventData[]>([])
-  const [filteredEvents, setFilteredEvents] = useState<InputEventData[]>([])
-  const maxHistorySize = 50
-
-  const filteredEventsRef = useRef<InputEventData[]>([])
-
-  // Filter state
   const [filterType, setFilterType] = useState<EventType | 'all'>('all')
 
-  // Event handlers using refs to avoid closure staleness issues
-  const eventHandlersRef = useRef({
-    onPointerDown: null as ((e: PointerEvent) => void) | null,
-    onPointerMove: null as ((e: PointerEvent) => void) | null,
-    onWheel: null as ((e: WheelEvent) => void) | null
-  })
+  useEffect(() => {
+    if (!isRunning) return
 
-  // Create event handler that captures the current filter
-  const createEventHandler = (eventType: EventType) => {
-    return (e: Event) => {
-      if (e.pointerType !== 'mouse') return
-
-      const timestamp = performance.now()
-
-      let eventData: InputEventData = {
+    const pushEvent = (eventType: EventType, e: MouseEvent) => {
+      if ('pointerType' in e && (e as PointerEvent).pointerType && (e as PointerEvent).pointerType !== 'mouse') return
+      const button = buttonNumberToName(e.button)
+      const data: InputEventData = {
         type: eventType,
-        timestamp,
+        timestamp: performance.now(),
         pointerType: 'mouse',
-        buttonsPressed: [],
-        button: null,
+        buttonsPressed: ['pointerdown', 'pointerup', 'click', 'dblclick', 'auxclick'].includes(eventType) ? [button] : [],
+        button: ['pointerdown', 'pointerup', 'click', 'dblclick', 'auxclick'].includes(eventType) ? button : null,
         x: Math.round(e.clientX),
         y: Math.round(e.clientY),
-        movementX: 0,
-        movementY: 0
+        movementX: Math.round((e as PointerEvent).movementX || 0),
+        movementY: Math.round((e as PointerEvent).movementY || 0),
       }
-
-      // Handle pointerdown events with movement data
-      if (eventType === 'pointerdown' && e.movementX !== undefined) {
-        eventData.movementX = Math.round(e.movementX)
-        eventData.movementY = Math.round(e.movementY)
-      }
-
-      // Map button to name for various event types
-      if (e.button !== undefined) {
-        if (eventType === 'click' || eventType === 'pointerdown') {
-          eventData.buttonsPressed.push(e.button === 0 ? 'left' : e.button === 2 ? 'right' : 'middle')
-          const btnName = buttonNameToButton(e.button)
-          if (btnName !== null) eventData.button = btnName
-        } else if (eventType === 'auxclick') {
-          eventData.buttonsPressed.push('side1')
-          eventData.button = 'side1'
-        }
-      }
-
-      // Track click intervals
-      if (e.clicks > 0 || eventType === 'dblclick') {
-        eventData.movementX = Math.round(e.movementX || 0)
-        eventData.movementY = Math.round(e.movementY || 0)
-      }
-
-      setEventHistory(prev => {
-        const newEvents = [...prev, eventData]
-        if (newEvents.length > maxHistorySize) {
-          newEvents.shift()
-        }
-        return newEvents.slice(-maxHistorySize)
-      })
-    }
-  }
-
-  useEffect(() => {
-    // Filter events based on current filter state
-    filteredEventsRef.current = eventHistory.filter(event => {
-      if (filterType === 'all') return true
-      return event.type === filterType
-    })
-
-    setFilteredEvents([...filteredEventsRef.current])
-  }, [eventHistory, filterType])
-
-  // Set up global event listeners for monitoring mode
-  useEffect(() => {
-    if (!isRunning) {
-      eventHandlersRef.current.onPointerDown = null
-      eventHandlersRef.current.onPointerMove = null
-      return
+      setEventHistory((prev) => [...prev, data].slice(-MAX_EVENTS))
     }
 
-    // Create handlers that use the current filter state
-    const handlePointerDown = createEventHandler('pointerdown')
-    const handlePointerMove = createEventHandler('pointermove')
-    const handleWheel = createEventHandler('wheel')
-    const handleClick = createEventHandler('click')
-    const handleDoubleClick = createEventHandler('dblclick')
-    const handleContextMenu = (e: Event) => {
-      setEventHistory(prev => {
-        const newEvents = [...prev, {
-          type: 'contextmenu',
-          timestamp: performance.now(),
-          pointerType: 'mouse',
-          buttonsPressed: [],
-          button: null,
-          x: Math.round((e as any).clientX),
-          y: Math.round((e as any).clientY)
-        }]
-        if (newEvents.length > maxHistorySize) newEvents.shift()
-        return newEvents.slice(-maxHistorySize)
-      })
-    }
-    const handleAuxClick = createEventHandler('auxclick')
+    const onPointerDown = (e: PointerEvent) => pushEvent('pointerdown', e)
+    const onPointerMove = (e: PointerEvent) => pushEvent('pointermove', e)
+    const onPointerUp = (e: PointerEvent) => pushEvent('pointerup', e)
+    const onWheel = (e: WheelEvent) => pushEvent('wheel', e as unknown as MouseEvent)
+    const onClick = (e: MouseEvent) => pushEvent('click', e)
+    const onDblClick = (e: MouseEvent) => pushEvent('dblclick', e)
+    const onContextMenu = (e: MouseEvent) => pushEvent('contextmenu', e)
+    const onAuxClick = (e: MouseEvent) => pushEvent('auxclick', e)
 
-    eventHandlersRef.current.onPointerDown = handlePointerDown
-    eventHandlersRef.current.onPointerMove = handlePointerMove
-    eventHandlersRef.current.onWheel = handleWheel
-    window.addEventListener('click', handleClick, { passive: false })
-    window.addEventListener('dblclick', handleDoubleClick, { passive: false })
-    window.addEventListener('contextmenu', handleContextMenu, { passive: true })
+    window.addEventListener('pointerdown', onPointerDown)
+    window.addEventListener('pointermove', onPointerMove)
+    window.addEventListener('pointerup', onPointerUp)
+    window.addEventListener('wheel', onWheel, { passive: true })
+    window.addEventListener('click', onClick)
+    window.addEventListener('dblclick', onDblClick)
+    window.addEventListener('contextmenu', onContextMenu)
+    window.addEventListener('auxclick', onAuxClick)
 
-    // Cleanup on unmount or when stopping monitoring
     return () => {
-      eventHandlersRef.current.onPointerDown = null
-      eventHandlersRef.current.onPointerMove = null
-      eventHandlersRef.current.onWheel = null
-      window.removeEventListener('click', handleClick)
-      window.removeEventListener('dblclick', handleDoubleClick)
-      window.removeEventListener('contextmenu', handleContextMenu)
+      window.removeEventListener('pointerdown', onPointerDown)
+      window.removeEventListener('pointermove', onPointerMove)
+      window.removeEventListener('pointerup', onPointerUp)
+      window.removeEventListener('wheel', onWheel)
+      window.removeEventListener('click', onClick)
+      window.removeEventListener('dblclick', onDblClick)
+      window.removeEventListener('contextmenu', onContextMenu)
+      window.removeEventListener('auxclick', onAuxClick)
     }
   }, [isRunning])
 
-  const startMonitoring = () => {
-    setIsRunning(true)
-    setEventHistory([])
-  }
+  const filteredEvents = filterType === 'all' ? eventHistory : eventHistory.filter((e) => e.type === filterType)
+  const last = eventHistory[eventHistory.length - 1]
 
-  const stopMonitoring = () => {
-    setIsRunning(false)
-  }
-
-  const resetMonitor = () => {
-    setIsRunning(false)
-    setEventHistory([])
-    filteredEventsRef.current = []
-    setFilteredEvents([])
-  }
-
-  const exportToCSV = () => {
-    const csv = eventHistory.map(e =>
-      `${e.type},${e.timestamp},${e.x},${e.y},${e.movementX},${e.movementY}`
-    ).join('\n')
-
-    const blob = new Blob([csv], { type: 'text/csv' })
+  const exportJSON = () => {
+    const blob = new Blob([JSON.stringify(eventHistory, null, 2)], { type: 'application/json' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `mouselab-input-events-${Date.now()}.csv`
+    a.download = `mouselab-events-${Date.now()}.json`
     a.click()
     URL.revokeObjectURL(url)
   }
 
-  const exportToJSON = () => {
-    const dataStr = JSON.stringify(eventHistory, null, 2)
-    const blob = new Blob([dataStr], { type: 'application/json' })
+  const exportCSV = () => {
+    const header = 'type,timestamp,x,y,movementX,movementY,button'
+    const rows = eventHistory.map((e) => [e.type, e.timestamp, e.x, e.y, e.movementX, e.movementY, e.button ?? ''].join(','))
+    const blob = new Blob([[header, ...rows].join('\n')], { type: 'text/csv' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `mouselab-input-events-${Date.now()}.json`
+    a.download = `mouselab-events-${Date.now()}.csv`
     a.click()
     URL.revokeObjectURL(url)
   }
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-bold text-white mb-2">Input Monitor</h2>
-        <p className="text-gray-400">View raw mouse events in real-time for debugging and analysis.</p>
+      <div className="space-y-2">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#dc2626]">Raw Events</p>
+        <h2 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">Input Monitor</h2>
+        <p className="max-w-2xl text-sm leading-relaxed text-[#949494]">
+          Inspect raw mouse events in real time. Useful for debugging button behavior, movement, and scroll events.
+        </p>
       </div>
 
-      {!isRunning && (
-        <button
-          onClick={startMonitoring}
-          className="px-6 py-2 rounded-lg bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/30 transition-colors flex items-center gap-2"
-        >
-          <Play size={18} />
-          Start Monitoring
-        </button>
-      )}
-
-      {isRunning && (
-        <div className="flex gap-3">
-          <button
-            onClick={stopMonitoring}
-            className="px-6 py-2 rounded-lg bg-red-500/20 border border-red-500/30 text-red-400 hover:bg-red-500/30 transition-colors flex items-center gap-2"
-          >
-            <Pause size={18} />
-            Stop Monitoring
+      <div className="flex flex-wrap items-center gap-3">
+        {!isRunning ? (
+          <button onClick={() => { setEventHistory([]); setIsRunning(true) }} className="inline-flex items-center gap-2 rounded-lg bg-[#dc2626] px-5 py-2.5 text-sm font-medium text-white transition-all duration-200 hover:bg-[#ef4444]">
+            <Play size={16} /> Start
           </button>
-
-          <div className="flex flex-col gap-2">
-            <select
-              value={filterType === 'all' ? '' : filterType}
-              onChange={(e) => setFilterType(e.target.value as EventType | 'all')}
-              className="px-3 py-1.5 rounded-md bg-slate-700/50 border border-gray-600 text-sm"
-            >
-              <option value="">All Events</option>
-              <option value="pointermove">Pointer Move</option>
-              <option value="click">Click</option>
-              <option value="dblclick">Double Click</option>
-              <option value="wheel">Wheel</option>
-              <option value="contextmenu">Context Menu</option>
-              <option value="auxclick">Aux Click</option>
-            </select>
-
-            <button onClick={exportToCSV} className="px-3 py-1.5 rounded-md bg-slate-700/50 border border-gray-600 text-xs hover:bg-slate-700 transition-colors">
-              Export CSV
-            </button>
-
-            <button onClick={exportToJSON} className="px-3 py-1.5 rounded-md bg-slate-700/50 border border-gray-600 text-xs hover:bg-slate-700 transition-colors flex items-center gap-1">
-              <Copy size={12} /> Export JSON
-            </button>
-          </div>
-
-          <button onClick={resetMonitor} className="px-6 py-2 rounded-lg bg-slate-700/50 border border-white/10 text-gray-400 hover:bg-slate-700 transition-colors">
-            <RefreshCw size={18} />
+        ) : (
+          <button onClick={() => setIsRunning(false)} className="inline-flex items-center gap-2 rounded-lg border border-[#333] bg-[#181818] px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#1f1f1f]">
+            <Pause size={16} /> Stop
           </button>
-        </div>
-      )}
-
-      {/* Event Statistics */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <MetricCard label="Events" value={eventHistory.length} color="emerald" />
-        <MetricCard label="Last Move X" value={eventHistory[0]?.movementX ?? 0} color="cyan" />
-        <MetricCard label="Last Move Y" value={eventHistory[0]?.movementY ?? 0} color="amber" />
-        <MetricCard label="Active Events" value={filteredEvents.length} color="purple" />
-      </div>
-
-      {/* Event Log */}
-      <div className="p-4 bg-slate-800/60 rounded-lg border border-white/5 max-h-[600px] overflow-auto">
-        <h3 className="text-sm font-medium text-gray-400 mb-3">Event History</h3>
-
-        {filteredEvents.map((event, idx) => (
-          <div
-            key={idx}
-            className={`p-2 rounded mb-1 flex items-start gap-3 font-mono text-xs ${
-              event.type === 'pointermove' ? 'bg-emerald-500/10 border border-emerald-500/20' :
-              event.type.includes('click') ? 'bg-amber-500/10 border border-amber-500/20' :
-              event.type === 'wheel' ? 'bg-cyan-500/10 border border-cyan-500/20' :
-              'bg-gray-500/10 border border-gray-500/20'
-            }`}
-          >
-            <span className="text-emerald-400 flex-shrink-0 w-6">
-              {new Date(event.timestamp).toLocaleTimeString().split(' ')[0]}
-            </span>
-            <div className="flex-1 space-y-1">
-              <div className="flex items-center gap-2">
-                <span className={`px-1.5 py-0.5 rounded text-xs ${
-                  event.type === 'pointermove' ? 'bg-emerald-500/30 text-emerald-400' :
-                  event.type.includes('click') ? 'bg-amber-500/30 text-amber-400' :
-                  event.type === 'wheel' ? 'bg-cyan-500/30 text-cyan-400' :
-                  'bg-gray-500/30 text-gray-400'
-                }`}>
-                  {event.type}
-                </span>
-                <span className="text-gray-500">{Math.round(event.timestamp)}ms</span>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <div className="text-gray-400">X: {event.x}</div>
-                <div className="text-gray-400">Y: {event.y}</div>
-              </div>
-              <div className="grid grid-cols-2 gap-2 text-gray-400">
-                <div>Delta X: {event.movementX ?? 0}</div>
-                <div>Delta Y: {event.movementY ?? 0}</div>
-              </div>
-              {event.button && (
-                <div className="text-gray-400">Button: {event.button}</div>
-              )}
-            </div>
-          </div>
-        ))}
-
-        {filteredEvents.length === 0 && (
-          <p className="text-gray-500 py-4 text-center">No events to display</p>
         )}
+
+        <select
+          value={filterType}
+          onChange={(e) => setFilterType(e.target.value as EventType | 'all')}
+          className="rounded-lg border border-[#2a2a2a] bg-[#111] px-3 py-2.5 text-sm text-[#d4d4d4] outline-none transition-colors focus:border-[#444]"
+        >
+          <option value="all">All events</option>
+          <option value="pointermove">Pointer move</option>
+          <option value="pointerdown">Pointer down</option>
+          <option value="pointerup">Pointer up</option>
+          <option value="click">Click</option>
+          <option value="dblclick">Double click</option>
+          <option value="wheel">Wheel</option>
+          <option value="contextmenu">Context menu</option>
+          <option value="auxclick">Aux click</option>
+        </select>
+
+        <button onClick={exportCSV} className="inline-flex items-center gap-2 rounded-lg border border-[#2a2a2a] px-4 py-2.5 text-sm text-[#bdbdbd] transition-colors hover:border-[#3a3a3a] hover:text-white">
+          <Download size={15} /> CSV
+        </button>
+        <button onClick={exportJSON} className="inline-flex items-center gap-2 rounded-lg border border-[#2a2a2a] px-4 py-2.5 text-sm text-[#bdbdbd] transition-colors hover:border-[#3a3a3a] hover:text-white">
+          <Download size={15} /> JSON
+        </button>
+        <button onClick={() => { setIsRunning(false); setEventHistory([]) }} className="inline-flex items-center gap-2 rounded-lg border border-[#2a2a2a] px-4 py-2.5 text-sm text-[#bdbdbd] transition-colors hover:border-[#3a3a3a] hover:text-white">
+          <RotateCcw size={15} /> Reset
+        </button>
       </div>
 
-      <p className="text-xs text-gray-500">
-        Note: MouseLab does not intercept system events. These are recorded events for reference only. Results are subject to browser limitations and OS behavior.
-      </p>
-    </div>
-  )
-}
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <MetricCard label="Captured" value={eventHistory.length} accent={eventHistory.length > 0} />
+        <MetricCard label="Visible" value={filteredEvents.length} />
+        <MetricCard label="Last X/Y" value={last ? `${last.x}, ${last.y}` : '—'} />
+        <MetricCard label="Last Delta" value={last ? `${last.movementX}, ${last.movementY}` : '—'} />
+      </div>
 
-function buttonNameToButton(name: MouseButton): MouseButton | null {
-  if (name === 'side1' || name === 'side2') return 'left'
-  return name
-}
-
-interface MetricCardProps {
-  label: string
-  value: number | string
-  color: 'emerald' | 'cyan' | 'amber' | 'purple'
-}
-
-function MetricCard({ label, value, color }: MetricCardProps) {
-  const colorClasses = {
-    emerald: 'text-emerald-400 border-emerald-500/30 bg-emerald-500/10',
-    cyan: 'text-cyan-400 border-cyan-500/30 bg-cyan-500/10',
-    amber: 'text-amber-400 border-amber-500/30 bg-amber-500/10',
-    purple: 'text-purple-400 border-purple-500/30 bg-purple-500/10'
-  }
-
-  return (
-    <div className="p-4 bg-[#2d3f5e] rounded-lg border border-gray-700">
-      <h3 className="text-sm font-medium text-gray-400 mb-2">{label}</h3>
-      <p className={`text-2xl font-bold ${colorClasses[color].split(' ')[1]}`}>
-        {typeof value === 'number' ? Math.round(value) : value}
-      </p>
+      <div className="rounded-xl border border-[#222] bg-[#111]">
+        <div className="border-b border-[#222] px-4 py-3">
+          <h3 className="text-[11px] font-medium uppercase tracking-[0.16em] text-[#888]">Event stream</h3>
+        </div>
+        <div className="max-h-[480px] overflow-auto p-2">
+          {filteredEvents.length === 0 ? (
+            <p className="px-2 py-8 text-center text-sm text-[#666]">No events to display.</p>
+          ) : (
+            <div className="space-y-1">
+              {filteredEvents.slice().reverse().map((event, idx) => (
+                <div key={`${event.timestamp}-${idx}`} className="grid grid-cols-[110px_120px_1fr] gap-3 rounded-md px-3 py-2 text-xs transition-colors hover:bg-[#161616] sm:grid-cols-[110px_130px_100px_1fr]">
+                  <span className="tabular-nums text-[#666]">{event.timestamp.toFixed(0)} ms</span>
+                  <span className={`font-medium ${event.type.includes('click') || event.type === 'pointerdown' ? 'text-[#ef4444]' : 'text-[#d4d4d4]'}`}>
+                    {event.type}
+                  </span>
+                  <span className="hidden tabular-nums text-[#888] sm:block">{event.x},{event.y}</span>
+                  <span className="truncate text-[#777]">
+                    {event.button ? `btn:${event.button}` : `dx:${event.movementX} dy:${event.movementY}`}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   )
 }

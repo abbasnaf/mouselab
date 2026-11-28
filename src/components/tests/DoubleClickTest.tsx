@@ -1,11 +1,13 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react'
-import type { TestType } from '../../types/mouse'
+import { useState, useRef, useEffect } from 'react'
+import { Pause, Play, RotateCcw } from 'lucide-react'
+import { MetricCard } from '../ui/MetricCard'
+
+type MockupMouseButton = 'left' | 'right' | 'middle'
 
 interface DoubleClickStats {
   totalClicks: number
   potentialDoubleClicks: number
   doubleClickPercentage: number
-  intervalThreshold: number
   clickIntervals: number[]
 }
 
@@ -13,110 +15,74 @@ export default function DoubleClickTest() {
   const [activeButton, setActiveButton] = useState<MockupMouseButton>('left')
   const [threshold, setThreshold] = useState(200)
   const [isRunning, setIsRunning] = useState(false)
-
-  const clickTimesRef = useRef<number[]>([])
-  const statsRef = useRef<DoubleClickStats>({
-    totalClicks: 0,
-    potentialDoubleClicks: 0,
-    doubleClickPercentage: 0,
-    intervalThreshold: 200,
-    clickIntervals: []
+  const clickTimesRef = useRef<Record<MockupMouseButton, number | null>>({
+    left: null, right: null, middle: null,
+  })
+  const [stats, setStats] = useState<DoubleClickStats>({
+    totalClicks: 0, potentialDoubleClicks: 0, doubleClickPercentage: 0, clickIntervals: [],
   })
 
-  type MockupMouseButton = 'left' | 'right' | 'middle'
-  const buttonNameToButtonNumber: Record<MockupMouseButton, number> = {
-    left: 0,
-    right: 2,
-    middle: 1
-  }
+  const buttonNumbers: Record<MockupMouseButton, number> = { left: 0, right: 2, middle: 1 }
 
   useEffect(() => {
     const handleClick = (event: PointerEvent) => {
-      if (!isRunning && activeButton === 'left') return
+      if (!isRunning || event.button !== buttonNumbers[activeButton]) return
 
-      if (clickTimesRef.current.length > 0) {
-        const lastClick = clickTimesRef.current[clickTimesRef.current.length - 1]
-        const interval = performance.now() - lastClick
+      const now = performance.now()
+      const previousClick = clickTimesRef.current[activeButton]
+      const interval = previousClick === null ? null : now - previousClick
+      clickTimesRef.current[activeButton] = now
 
-        // Store interval for analysis
-        statsRef.current.clickIntervals.push(interval)
-
-        // Keep last 256 intervals
-        if (statsRef.current.clickIntervals.length > 256) {
-          statsRef.current.clickIntervals.shift()
+      setStats((previous) => {
+        const clickIntervals = interval === null ? previous.clickIntervals : [...previous.clickIntervals, interval].slice(-256)
+        const potentialDoubleClicks = previous.potentialDoubleClicks + (interval !== null && interval <= threshold ? 1 : 0)
+        const comparisons = clickIntervals.length
+        return {
+          totalClicks: previous.totalClicks + 1,
+          potentialDoubleClicks,
+          doubleClickPercentage: comparisons > 0 ? (potentialDoubleClicks / comparisons) * 100 : 0,
+          clickIntervals,
         }
-
-        // Check for double-click based on threshold
-        if (interval <= threshold * 1.001) { // Allow small tolerance
-          statsRef.current.potentialDoubleClicks++
-          console.log(`Potential double-click detected: ${Math.round(interval)}ms`)
-        }
-      } else {
-        clickTimesRef.current.push(performance.now())
-      }
-
-      if (!isRunning && activeButton === 'left') return
-
-      // Update state for display updates
-      const currentTotal = statsRef.current.totalClicks + 1
-      setStats(currentTotal)
+      })
     }
 
-    window.addEventListener('pointerdown', handleClick, { passive: false })
-
+    window.addEventListener('pointerdown', handleClick)
     return () => window.removeEventListener('pointerdown', handleClick)
   }, [isRunning, activeButton, threshold])
 
-  const startTest = () => {
-    setIsRunning(true)
-    setStats({ ...statsRef.current })
-  }
-
-  const stopTest = () => {
-    setIsRunning(false)
-    setStats(statsRef.current)
-  }
-
   const resetTest = () => {
     setIsRunning(false)
-    statsRef.current = {
-      totalClicks: 0,
-      potentialDoubleClicks: 0,
-      doubleClickPercentage: 0,
-      intervalThreshold: 200,
-      clickIntervals: []
-    }
-    setStats(statsRef.current)
-  }
-
-  const setStats = (newStats: DoubleClickStats) => {
-    statsRef.current = newStats
+    clickTimesRef.current = { left: null, right: null, middle: null }
+    setStats({ totalClicks: 0, potentialDoubleClicks: 0, doubleClickPercentage: 0, clickIntervals: [] })
   }
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-bold text-white mb-2">Double Click Detector</h2>
-        <p className="text-gray-400">Monitor for unintended double-click behavior and analyze click intervals.</p>
+      <div className="space-y-2">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#dc2626]">Switch Health</p>
+        <h2 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">Double Click Test</h2>
+        <p className="max-w-2xl text-sm leading-relaxed text-[#949494]">
+          Detect unintended rapid clicks. Select a button, set a threshold, and click normally to see if switch bounce is creating extra activations.
+        </p>
       </div>
 
-      <div className="flex gap-3">
-        {(['left', 'right', 'middle'] as MockupMouseButton[]).map(btn => (
-          <button
-            key={btn}
-            onClick={() => setActiveButton(btn)}
-            className={`px-4 py-2 rounded-lg border transition-colors flex items-center gap-2 ${
-              activeButton === btn
-                ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-400'
-                : 'bg-slate-800/60 border-white/10 text-gray-400 hover:bg-slate-700/50'
-            }`}
-          >
-            <span>Button {btn.charAt(0).toUpperCase() + btn.slice(1)}</span>
-          </button>
-        ))}
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="flex rounded-lg border border-[#262626] bg-[#111] p-1">
+          {(['left', 'right', 'middle'] as MockupMouseButton[]).map((btn) => (
+            <button
+              key={btn}
+              onClick={() => setActiveButton(btn)}
+              className={`rounded-md px-3 py-1.5 text-sm capitalize transition-colors duration-200 ${
+                activeButton === btn ? 'bg-[#dc2626] text-white' : 'text-[#9a9a9a] hover:text-white'
+              }`}
+            >
+              {btn}
+            </button>
+          ))}
+        </div>
 
-        <div className="ml-auto">
-          <label className="text-xs text-gray-400 block mb-1">Detection Threshold (ms)</label>
+        <label className="flex items-center gap-3 rounded-lg border border-[#262626] bg-[#111] px-3 py-2 text-sm text-[#bdbdbd]">
+          <span className="text-[#888]">Threshold</span>
           <input
             type="range"
             min={50}
@@ -124,88 +90,62 @@ export default function DoubleClickTest() {
             step={10}
             value={threshold}
             onChange={(e) => setThreshold(Number(e.target.value))}
-            className="w-32 accent-emerald-500"
+            className="w-28 accent-[#dc2626]"
           />
-        </div>
+          <span className="w-14 tabular-nums text-white">{threshold}ms</span>
+        </label>
 
         <button
-          onClick={isRunning ? stopTest : startTest}
-          disabled={!isRunning}
-          className={`px-6 py-2 rounded-lg border transition-colors flex items-center gap-2 ${
+          onClick={() => setIsRunning((v) => !v)}
+          className={`inline-flex items-center gap-2 rounded-lg px-5 py-2.5 text-sm font-medium transition-all duration-200 ${
             isRunning
-              ? 'bg-red-500/20 border-red-500/30 text-red-400 hover:bg-red-500/30'
-              : 'bg-emerald-500/20 border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/30'
+              ? 'border border-[#333] bg-[#181818] text-white hover:bg-[#1f1f1f]'
+              : 'bg-[#dc2626] text-white hover:bg-[#ef4444]'
           }`}
         >
-          {isRunning ? <><Pause size={18} /> Stop</> : <><Play size={18} /> Start Test</>}
+          {isRunning ? <><Pause size={16} /> Stop</> : <><Play size={16} /> Start</>}
         </button>
 
-        <button onClick={resetTest} className="px-6 py-2 rounded-lg bg-slate-700/50 border border-white/10 text-gray-400 hover:bg-slate-700 transition-colors">
-          <RefreshCw size={18} />
+        <button onClick={resetTest} className="inline-flex items-center gap-2 rounded-lg border border-[#2a2a2a] px-4 py-2.5 text-sm font-medium text-[#bdbdbd] transition-colors hover:border-[#3a3a3a] hover:text-white">
+          <RotateCcw size={16} /> Reset
         </button>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <MetricCard label="Total Clicks" value={statsRef.current.totalClicks} color="emerald" />
-        <MetricCard label="Potential Double-Clicks" value={statsRef.current.potentialDoubleClicks} color="amber" />
-        <MetricCard label="Detection Threshold" value={`${threshold}ms`} color="cyan" />
-        <MetricCard label="Double-Click %" value={
-          statsRef.current.clickIntervals.length > 0
-            ? `${((statsRef.current.potentialDoubleClicks / statsRef.current.clickIntervals.length) * 100).toFixed(1)}%`
-            : '--'} color="purple" />
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <MetricCard label="Total Clicks" value={stats.totalClicks} />
+        <MetricCard label="Flagged Doubles" value={stats.potentialDoubleClicks} accent={stats.potentialDoubleClicks > 0} />
+        <MetricCard label="Threshold" value={`${threshold} ms`} />
+        <MetricCard label="Double Rate" value={stats.clickIntervals.length > 0 ? `${stats.doubleClickPercentage.toFixed(1)}%` : '—'} />
       </div>
 
-      <div className="p-4 bg-slate-800/60 rounded-lg border border-white/5">
-        <h3 className="text-sm font-medium text-gray-400 mb-3">Click Intervals (last 32)</h3>
-        <div className="flex flex-wrap gap-1 h-24 items-center content-start overflow-hidden py-2">
-          {statsRef.current.clickIntervals.slice(-32).map((interval, idx) => {
-            const thresholdPercent = interval / (threshold * 1.001)
-            if (thresholdPercent <= 1) {
-              return (
-                <span
-                  key={idx}
-                  className={`px-1.5 py-0.5 text-xs rounded flex items-center justify-center ${
-                    thresholdPercent <= 0.6 ? 'bg-emerald-500/30 text-emerald-400' :
-                    thresholdPercent <= 0.8 ? 'bg-amber-500/30 text-amber-400' :
-                    'bg-slate-700/50 text-gray-400'
-                  }`}
-                >
-                  {Math.round(interval)}ms
-                </span>
-              )
-            }
-            return null
+      <div className="rounded-xl border border-[#222] bg-[#111] p-4">
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h3 className="text-[11px] font-medium uppercase tracking-[0.16em] text-[#888]">Click intervals</h3>
+          <span className="text-xs text-[#666]">Intervals at or below threshold are flagged</span>
+        </div>
+        <div className="flex min-h-12 flex-wrap gap-1.5">
+          {stats.clickIntervals.slice(-48).map((interval, idx) => {
+            const flagged = interval <= threshold
+            return (
+              <span
+                key={`${idx}-${interval}`}
+                className={`rounded-md border px-2 py-1 text-xs tabular-nums ${
+                  flagged
+                    ? 'border-[rgba(220,38,38,0.4)] bg-[rgba(220,38,38,0.12)] text-[#f87171]'
+                    : 'border-[#2a2a2a] bg-[#161616] text-[#9a9a9a]'
+                }`}
+              >
+                {Math.round(interval)}ms
+              </span>
+            )
           })}
+          {stats.clickIntervals.length === 0 && <span className="text-sm text-[#666]">No intervals yet. Start the test and click the selected button.</span>}
         </div>
       </div>
 
-      <p className="text-xs text-gray-500">
-        Note: Double-click detection is based on click interval thresholds. Rapid pairs may be caused by switch bounce or intentional clicks. Results are estimates only.
-      </p>
-    </div>
-  )
-}
-
-interface MetricCardProps {
-  label: string
-  value: number | string
-  color: 'emerald' | 'cyan' | 'amber' | 'purple'
-}
-
-function MetricCard({ label, value, color }: MetricCardProps) {
-  const colorClasses = {
-    emerald: 'text-emerald-400 border-emerald-500/30 bg-emerald-500/10',
-    cyan: 'text-cyan-400 border-cyan-500/30 bg-cyan-500/10',
-    amber: 'text-amber-400 border-amber-500/30 bg-amber-500/10',
-    purple: 'text-purple-400 border-purple-500/30 bg-purple-500/10'
-  }
-
-  return (
-    <div className="p-4 bg-[#2d3f5e] rounded-lg border border-gray-700">
-      <h3 className="text-sm font-medium text-gray-400 mb-2">{label}</h3>
-      <p className={`text-2xl font-bold ${colorClasses[color].split(' ')[1]}`}>
-        {typeof value === 'number' ? Math.round(value) : value}
-      </p>
+      <div className="rounded-xl border border-[#222] bg-[#111] p-4 text-sm leading-relaxed text-[#888]">
+        Fast pairs below your threshold may indicate switch bounce, but they can also be intentional. Use this as a diagnostic signal, not a definitive hardware verdict.
+      </div>
     </div>
   )
 }
