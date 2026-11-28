@@ -1,11 +1,10 @@
-export type TestType =
+﻿export type TestType =
   | 'overview'
   | 'polling-rate'
   | 'click-test'
   | 'double-click'
   | 'button-test'
   | 'movement'
-  | 'dpi'
   | 'scroll'
   | 'drag'
   | 'input-monitor'

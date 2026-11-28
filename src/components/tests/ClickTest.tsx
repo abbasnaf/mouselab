@@ -1,6 +1,14 @@
-import { useState, useEffect, useRef } from 'react'
+﻿import { useCallback, useEffect, useRef, useState } from 'react'
 import { Pause, Play, RotateCcw } from 'lucide-react'
 import { MetricCard } from '../ui/MetricCard'
+import { Button } from '../ui/Button'
+import { Card, SectionLabel } from '../ui/Card'
+import { EmptyState } from '../ui/EmptyState'
+import { PageHeader } from '../ui/PageHeader'
+import { SegmentedControl } from '../ui/SegmentedControl'
+import { useEscapeKey } from '../../hooks/useEscapeKey'
+import { useConfirm } from '../../hooks/useConfirm'
+import { isTrackablePointerEvent } from '../../utils/inputTargets'
 
 interface ClickStats {
   totalClicks: number
@@ -15,17 +23,19 @@ interface ClickStats {
 
 const CLICK_TEST_DURATIONS = [5, 10, 30, 60] as const
 
+const EMPTY_STATS: ClickStats = {
+  totalClicks: 0,
+  leftClicks: 0,
+  rightClicks: 0,
+  middleClicks: 0,
+  averageInterval: 0,
+  fastestInterval: 0,
+  slowestInterval: 0,
+  intervals: [],
+}
+
 export default function ClickTest() {
-  const [stats, setStats] = useState<ClickStats>({
-    totalClicks: 0,
-    leftClicks: 0,
-    rightClicks: 0,
-    middleClicks: 0,
-    averageInterval: 0,
-    fastestInterval: 0,
-    slowestInterval: 0,
-    intervals: [],
-  })
+  const [stats, setStats] = useState<ClickStats>(EMPTY_STATS)
   const [isRunning, setIsRunning] = useState(false)
   const [durationSeconds, setDurationSeconds] = useState<(typeof CLICK_TEST_DURATIONS)[number]>(10)
   const [timeLeft, setTimeLeft] = useState(10)
@@ -34,11 +44,16 @@ export default function ClickTest() {
   const clickDataRef = useRef({ total: 0, lastTime: null as number | null })
   const startTimeRef = useRef(0)
 
+  const stopTest = useCallback(() => setIsRunning(false), [])
+  const { confirm, dialog: confirmDialog } = useConfirm()
+  useEscapeKey(isRunning, stopTest)
+
   useEffect(() => {
     if (!isRunning) return
 
     const handlePointerDown = (event: PointerEvent) => {
-      if (event.pointerType !== 'mouse' || ![0, 1, 2].includes(event.button)) return
+      if (![0, 1, 2].includes(event.button)) return
+      if (!isTrackablePointerEvent(event)) return
 
       const now = performance.now()
       const interval = clickDataRef.current.lastTime === null ? null : now - clickDataRef.current.lastTime
@@ -60,8 +75,16 @@ export default function ClickTest() {
       })
     }
 
+    // let users test right-click without the browser menu getting in the way
+    // never let the browser right-click menu interrupt clicking
+    const preventContextMenu = (event: MouseEvent) => event.preventDefault()
+
     window.addEventListener('pointerdown', handlePointerDown)
-    return () => window.removeEventListener('pointerdown', handlePointerDown)
+    window.addEventListener('contextmenu', preventContextMenu)
+    return () => {
+      window.removeEventListener('pointerdown', handlePointerDown)
+      window.removeEventListener('contextmenu', preventContextMenu)
+    }
   }, [isRunning])
 
   useEffect(() => {
@@ -82,112 +105,111 @@ export default function ClickTest() {
     clickDataRef.current = { total: 0, lastTime: null }
     startTimeRef.current = performance.now()
     setTimeLeft(durationSeconds)
-    setStats({
-      totalClicks: 0, leftClicks: 0, rightClicks: 0, middleClicks: 0,
-      averageInterval: 0, fastestInterval: 0, slowestInterval: 0, intervals: [],
-    })
+    setStats(EMPTY_STATS)
     setCps(0)
     setIsRunning(true)
   }
 
-  const stopTest = () => setIsRunning(false)
-
-  const resetTest = () => {
+  const resetTest = async () => {
+    if (!(await confirm({ title: 'Reset Click Test?', description: 'This clears all recorded clicks and intervals.', confirmLabel: 'Reset', tone: 'danger' }))) return
     setIsRunning(false)
     setTimeLeft(durationSeconds)
-    setStats({
-      totalClicks: 0, leftClicks: 0, rightClicks: 0, middleClicks: 0,
-      averageInterval: 0, fastestInterval: 0, slowestInterval: 0, intervals: [],
-    })
+    setStats(EMPTY_STATS)
     clickDataRef.current = { total: 0, lastTime: null }
     setCps(0)
   }
 
   return (
     <div className="space-y-6">
-      <div className="space-y-2">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#dc2626]">Speed</p>
-        <h2 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">Click Test</h2>
-        <p className="max-w-2xl text-sm leading-relaxed text-[#949494]">
-          Measure click speed and interval consistency. Choose a duration, start the test, and click anywhere on the page.
-        </p>
-      </div>
+      <PageHeader
+        eyebrow="Speed"
+        title="Click Test"
+        description="Measure click speed and consistency. Pick a duration, start, and click anywhere in the test area."
+      />
 
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="flex rounded-lg border border-[#262626] bg-[#111] p-1">
-          {CLICK_TEST_DURATIONS.map((secs) => (
-            <button
-              key={secs}
-              onClick={() => { if (!isRunning) { setDurationSeconds(secs); setTimeLeft(secs) } }}
-              disabled={isRunning}
-              className={`rounded-md px-3 py-1.5 text-sm transition-colors duration-200 ${
-                durationSeconds === secs ? 'bg-[#dc2626] text-white' : 'text-[#9a9a9a] hover:text-white'
-              } disabled:opacity-50`}
-            >
-              {secs}s
-            </button>
-          ))}
-        </div>
+      <div data-test-controls className="flex flex-wrap items-center gap-3">
+        <SegmentedControl
+          ariaLabel="Test duration"
+          value={durationSeconds}
+          disabled={isRunning}
+          onChange={(secs) => { setDurationSeconds(secs); setTimeLeft(secs) }}
+          options={CLICK_TEST_DURATIONS.map((secs) => ({ value: secs, label: `${secs}s` }))}
+        />
 
         {!isRunning ? (
-          <button onClick={startTest} className="inline-flex items-center gap-2 rounded-lg bg-[#dc2626] px-5 py-2.5 text-sm font-medium text-white transition-all duration-200 hover:bg-[#ef4444]">
-            <Play size={16} /> Start
-          </button>
+          <Button variant="primary" onClick={startTest} icon={<Play size={16} />}>
+            Start
+          </Button>
         ) : (
-          <button onClick={stopTest} className="inline-flex items-center gap-2 rounded-lg border border-[#333] bg-[#181818] px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#1f1f1f]">
-            <Pause size={16} /> Stop
-          </button>
+          <Button variant="secondary" onClick={stopTest} icon={<Pause size={16} />}>
+            Stop <kbd className="ml-1">Esc</kbd>
+          </Button>
         )}
-        <button onClick={resetTest} className="inline-flex items-center gap-2 rounded-lg border border-[#2a2a2a] px-4 py-2.5 text-sm font-medium text-[#bdbdbd] transition-colors hover:border-[#3a3a3a] hover:text-white">
-          <RotateCcw size={16} /> Reset
-        </button>
+        <Button variant="ghost" onClick={resetTest} icon={<RotateCcw size={16} />}>
+          Reset
+        </Button>
       </div>
 
-      <div className="rounded-2xl border border-[#222] bg-[#111] p-6 sm:p-8">
+      <Card padded={false} className="p-6 sm:p-8">
         <div className="flex flex-col items-center justify-center gap-2 text-center">
-          <div className={`text-[11px] font-medium uppercase tracking-[0.2em] ${isRunning ? 'text-[#ef4444]' : 'text-[#777]'}`}>
+          <div
+            role="status"
+            aria-live="polite"
+            className={`text-[11px] font-medium uppercase tracking-[0.2em] ${isRunning ? 'text-accent' : 'text-subtle'}`}
+          >
             {isRunning ? `${timeLeft}s remaining` : 'Click anywhere when running'}
           </div>
           <div className="flex items-end gap-2">
-            <span className="text-6xl font-semibold tabular-nums tracking-tight text-white">{stats.totalClicks}</span>
-            <span className="mb-2 text-[#888]">clicks</span>
+            <span className="text-6xl font-semibold tabular-nums tracking-tight text-text">{stats.totalClicks}</span>
+            <span className="mb-2 text-muted">clicks</span>
           </div>
-          <div className="text-sm text-[#949494]">
-            <span className="font-medium text-white tabular-nums">{cps.toFixed(2)}</span> CPS
+          <div className="text-sm text-muted">
+            <span className="font-medium tabular-nums text-text">{cps.toFixed(2)}</span> CPS
           </div>
+          {isRunning && (
+            <div className="mt-1 h-1 w-full max-w-xs overflow-hidden rounded-full bg-border" aria-hidden="true">
+              <div
+                className="h-full rounded-full bg-accent transition-[width] duration-100"
+                style={{ width: `${Math.min(100, Math.max(0, ((durationSeconds - timeLeft) / durationSeconds) * 100))}%` }}
+              />
+            </div>
+          )}
         </div>
-      </div>
+      </Card>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <MetricCard label="Left" value={stats.leftClicks} />
         <MetricCard label="Right" value={stats.rightClicks} />
         <MetricCard label="Middle" value={stats.middleClicks} />
-        <MetricCard label="Avg Interval" value={stats.averageInterval > 0 ? `${Math.round(stats.averageInterval)} ms` : '—'} accent />
+        <MetricCard label="Avg Interval" value={stats.averageInterval > 0 ? `${Math.round(stats.averageInterval)}\u00A0ms` : '—'} accent />
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <MetricCard label="Fastest Interval" value={stats.fastestInterval > 0 ? `${Math.round(stats.fastestInterval)} ms` : '—'} />
-        <MetricCard label="Slowest Interval" value={stats.slowestInterval > 0 ? `${Math.round(stats.slowestInterval)} ms` : '—'} />
+        <MetricCard label="Fastest Interval" value={stats.fastestInterval > 0 ? `${Math.round(stats.fastestInterval)}\u00A0ms` : '—'} />
+        <MetricCard label="Slowest Interval" value={stats.slowestInterval > 0 ? `${Math.round(stats.slowestInterval)}\u00A0ms` : '—'} />
       </div>
 
-      <div className="rounded-xl border border-[#222] bg-[#111] p-4">
-        <h3 className="mb-3 text-[11px] font-medium uppercase tracking-[0.16em] text-[#888]">Recent intervals</h3>
+      <Card padded={false} className="p-4">
+        <SectionLabel className="mb-3">Recent intervals</SectionLabel>
         <div className="flex min-h-12 flex-wrap gap-1.5">
           {stats.intervals.slice(-40).map((interval, idx) => (
             <span
               key={`${idx}-${interval}`}
-              className={`rounded-md border px-2 py-1 text-xs tabular-nums ${
+              className={`rounded-lg border px-2 py-1 text-xs tabular-nums ${
                 interval < 120
-                  ? 'border-[rgba(220,38,38,0.35)] bg-[rgba(220,38,38,0.1)] text-[#f87171]'
-                  : 'border-[#2a2a2a] bg-[#161616] text-[#9a9a9a]'
+                  ? 'border-accent-border bg-accent-soft text-accent'
+                  : 'border-border bg-bg-inset text-muted'
               }`}
             >
               {Math.round(interval)}ms
             </span>
           ))}
-          {stats.intervals.length === 0 && <span className="text-sm text-[#666]">No clicks recorded yet.</span>}
+          {stats.intervals.length === 0 && (
+            <EmptyState title="No clicks recorded yet." className="w-full py-4" />
+          )}
         </div>
-      </div>
+      </Card>
+    {confirmDialog}
     </div>
   )
 }

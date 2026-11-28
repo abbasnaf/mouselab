@@ -1,46 +1,68 @@
-import { Menu, X } from 'lucide-react'
+﻿import { Menu, Moon, Sun, X } from 'lucide-react'
+import { Button } from '../ui/Button'
 
 interface Props {
   title?: string
   mobileNavOpen: boolean
   onToggleNav: () => void
+  resolvedTheme: 'dark' | 'light'
+  onToggleTheme: () => void
 }
 
-export function Header({ title, mobileNavOpen, onToggleNav }: Props) {
+export function Header({ title, mobileNavOpen, onToggleNav, resolvedTheme, onToggleTheme }: Props) {
   return (
-    <header className="sticky top-0 z-40 border-b border-[#1e1e1e] bg-[#090909]/85 backdrop-blur-xl">
-      <div className="mx-auto flex h-16 max-w-[1600px] items-center justify-between px-4 sm:px-6 lg:px-10">
-        <div className="flex items-center gap-3 sm:gap-5">
-          <button
-            type="button"
+    <header
+      data-app-chrome
+      className="sticky top-0 z-40 border-b border-border bg-bg/80 backdrop-blur-xl"
+    >
+      <div className="mx-auto flex h-16 max-w-[1600px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-10">
+        <div className="flex min-w-0 items-center gap-3 sm:gap-5">
+          <Button
+            variant="secondary"
+            size="sm"
             onClick={onToggleNav}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#262626] text-[#d4d4d4] transition-colors hover:border-[#3a3a3a] hover:text-white lg:hidden"
+            className="h-9 w-9 px-0 lg:hidden"
             aria-label={mobileNavOpen ? 'Close navigation' : 'Open navigation'}
             aria-expanded={mobileNavOpen}
+            aria-controls="app-sidebar"
           >
             {mobileNavOpen ? <X size={18} /> : <Menu size={18} />}
-          </button>
+          </Button>
 
-          <div className="flex items-center gap-2.5">
-            <span className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[rgba(220,38,38,0.45)] bg-[rgba(220,38,38,0.12)] text-[11px] font-bold text-[#ef4444]">
+          <a href="#main" className="flex items-center gap-2.5 rounded-lg" aria-label="MouseLab home">
+            <span
+              aria-hidden="true"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-accent-border bg-accent-soft text-[11px] font-bold text-accent"
+            >
               M
             </span>
-            <span className="text-lg font-semibold tracking-tight text-white">MouseLab</span>
-          </div>
+            <span translate="no" className="text-lg font-semibold tracking-tight text-text">MouseLab</span>
+          </a>
 
           {title && (
-            <div className="hidden items-center gap-2 sm:flex">
-              <span className="h-4 w-px bg-[#2a2a2a]" />
-              <span className="text-sm text-[#8a8a8a]">{title}</span>
+            <div className="hidden min-w-0 items-center gap-2 sm:flex">
+              <span aria-hidden="true" className="h-4 w-px bg-border-strong" />
+              <span className="truncate text-sm text-muted">{title}</span>
             </div>
           )}
         </div>
 
-        <div className="flex items-center gap-3">
-          <span className="hidden items-center gap-2 rounded-full border border-[#262626] px-3 py-1.5 text-[11px] font-medium tracking-wide text-[#8a8a8a] sm:inline-flex">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#dc2626]" />
-            LOCAL DIAGNOSTICS
+        <div className="flex items-center gap-2 sm:gap-3">
+          <span className="hidden items-center gap-2 rounded-full border border-border-strong px-3 py-1.5 text-[11px] font-medium uppercase tracking-wide text-subtle sm:inline-flex">
+            <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-success" />
+            Mouse diagnostics
           </span>
+
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={onToggleTheme}
+            className="h-9 w-9 px-0"
+            aria-label={resolvedTheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+            title={resolvedTheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+          >
+            {resolvedTheme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+          </Button>
         </div>
       </div>
     </header>

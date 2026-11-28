@@ -4,21 +4,32 @@ interface MetricCardProps {
   hint?: string
   accent?: boolean
   className?: string
+  /** Announce value changes to assistive tech. Opt-in to avoid spamming rapidly-updating metrics. */
+  live?: boolean
 }
 
-export function MetricCard({ label, value, hint, accent = false, className = '' }: MetricCardProps) {
+const numberFormat = new Intl.NumberFormat()
+
+export function MetricCard({ label, value, hint, accent = false, className = '', live = false }: MetricCardProps) {
   return (
     <div
-      className={`group relative overflow-hidden rounded-xl border bg-[#111111] p-4 transition-all duration-300 hover:border-[#3a3a3a] hover:-translate-y-0.5 ${
-        accent ? 'border-[rgba(220,38,38,0.35)]' : 'border-[#222222]'
-      } ${className}`}
+      className={[
+        'rounded-2xl border bg-bg-elev p-4 shadow-card transition-[border-color,box-shadow] duration-200',
+        accent ? 'border-accent-border' : 'border-border',
+        className,
+      ]
+        .filter(Boolean)
+        .join(' ')}
     >
-      <div className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#8a8a8a]">{label}</div>
-      <div className={`mt-2 text-2xl font-semibold tabular-nums tracking-tight ${accent ? 'text-[#ef4444]' : 'text-[#f5f5f5]'}`}>
-        {typeof value === 'number' ? Math.round(value).toLocaleString() : value}
+      <div className="text-[11px] font-medium uppercase tracking-[0.14em] text-subtle">{label}</div>
+      <div
+        className={['mt-1.5 text-2xl font-semibold tabular-nums tracking-tight', accent ? 'text-accent' : 'text-text'].join(' ')}
+        aria-live={live ? 'polite' : undefined}
+        aria-atomic={live ? 'true' : undefined}
+      >
+        {typeof value === 'number' ? numberFormat.format(Math.round(value)) : value}
       </div>
-      {hint && <div className="mt-1 text-xs text-[#6b6b6b]">{hint}</div>}
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-transparent to-transparent transition-all duration-300 group-hover:via-[rgba(220,38,38,0.35)]" />
+      {hint && <div className="mt-1 text-xs text-subtle">{hint}</div>}
     </div>
   )
 }

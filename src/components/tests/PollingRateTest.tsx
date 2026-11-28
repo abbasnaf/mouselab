@@ -1,6 +1,30 @@
-import { useEffect, useRef, useState } from 'react'
+﻿import { useCallback, useEffect, useRef, useState } from 'react'
 import { Gauge, Pause, Play, RotateCcw } from 'lucide-react'
 import { MetricCard } from '../ui/MetricCard'
+import { Button } from '../ui/Button'
+import { Card } from '../ui/Card'
+import { Note } from '../ui/Note'
+import { PageHeader } from '../ui/PageHeader'
+import { StatusPill } from '../ui/StatusPill'
+import { useEscapeKey } from '../../hooks/useEscapeKey'
+import { useConfirm } from '../../hooks/useConfirm'
+
+const STALE_AFTER_MS = 1200
+const COMMON_RATES = [125, 250, 500, 1000, 2000, 4000, 8000]
+
+function nearestCommonRate(hz: number) {
+  if (hz <= 0) return null
+  let best = COMMON_RATES[0]
+  let bestDiff = Math.abs(hz - best)
+  for (const rate of COMMON_RATES) {
+    const diff = Math.abs(hz - rate)
+    if (diff < bestDiff) {
+      best = rate
+      bestDiff = diff
+    }
+  }
+  return bestDiff / best <= 0.2 ? best : null
+}
 
 export default function PollingRateTest() {
   const [isRunning, setIsRunning] = useState(false)
@@ -8,26 +32,49 @@ export default function PollingRateTest() {
   const [peakHz, setPeakHz] = useState(0)
   const [avgHz, setAvgHz] = useState(0)
   const [sampleCount, setSampleCount] = useState(0)
+  const [isStale, setIsStale] = useState(false)
   const timestampsRef = useRef<number[]>([])
   const hzSamplesRef = useRef<number[]>([])
+  const lastTimestampRef = useRef<number | null>(null)
+  const lastSampleAtRef = useRef<number | null>(null)
+
+  const stopTest = useCallback(() => setIsRunning(false), [])
+  const { confirm, dialog: confirmDialog } = useConfirm()
+  useEscapeKey(isRunning, stopTest)
 
   useEffect(() => {
     if (!isRunning) return
 
-    const handlePointerMove = (event: PointerEvent) => {
+    const pushTimestamp = (ts: number) => {
+      const last = lastTimestampRef.current
+      if (last !== null && ts <= last) return
+      lastTimestampRef.current = ts
+      const timestamps = timestampsRef.current
+      timestamps.push(ts)
+      if (timestamps.length > 240) timestamps.shift()
+    }
+
+    const handlePointerEvent = (event: PointerEvent) => {
+      // polling rate measures raw event frequency; count every mouse sample regardless of target
       if (event.pointerType !== 'mouse') return
 
-      const now = performance.now()
+      const coalesced =
+        typeof event.getCoalescedEvents === 'function' ? event.getCoalescedEvents() : []
+      const events = coalesced.length > 0 ? coalesced : [event]
+
+      for (const e of events) pushTimestamp(e.timeStamp)
+
       const timestamps = timestampsRef.current
-      timestamps.push(now)
-      if (timestamps.length > 140) timestamps.shift()
+      const intervals: number[] = []
+      for (let i = 1; i < timestamps.length; i++) {
+        const interval = timestamps[i] - timestamps[i - 1]
+        if (interval > 0 && interval <= 20) intervals.push(interval)
+      }
 
-      const intervals = timestamps
-        .slice(1)
-        .map((timestamp, index) => timestamp - timestamps[index])
-        .filter((interval) => interval > 0 && interval <= 20)
+      lastSampleAtRef.current = performance.now()
+      setIsStale(false)
 
-      if (intervals.length < 5) {
+      if (intervals.length < 8) {
         setSampleCount(intervals.length)
         return
       }
@@ -37,10 +84,10 @@ export default function PollingRateTest() {
       const hz = median ? Math.round(1000 / median) : 0
 
       if (hz > 0) {
-        hzSamplesRef.current.push(hz)
-        if (hzSamplesRef.current.length > 200) hzSamplesRef.current.shift()
-        const samples = hzSamplesRef.current
-        const avg = Math.round(samples.reduce((a, b) => a + b, 0) / samples.length)
+        const hzSamples = hzSamplesRef.current
+        hzSamples.push(hz)
+        if (hzSamples.length > 240) hzSamples.shift()
+        const avg = Math.round(hzSamples.reduce((a, b) => a + b, 0) / hzSamples.length)
         setAvgHz(avg)
         setPeakHz((prev) => Math.max(prev, hz))
       }
@@ -49,100 +96,120 @@ export default function PollingRateTest() {
       setSampleCount(intervals.length)
     }
 
-    window.addEventListener('pointermove', handlePointerMove)
-    return () => window.removeEventListener('pointermove', handlePointerMove)
+    const supportsRawUpdate = 'onpointerrawupdate' in window
+    const eventName = supportsRawUpdate ? 'pointerrawupdate' : 'pointermove'
+
+    window.addEventListener(eventName, handlePointerEvent as EventListener)
+    if (eventName !== 'pointermove') {
+      window.addEventListener('pointermove', handlePointerEvent as EventListener)
+    }
+
+    const staleTimer = window.setInterval(() => {
+      const lastSampleAt = lastSampleAtRef.current
+      if (lastSampleAt === null) return
+      if (performance.now() - lastSampleAt > STALE_AFTER_MS) {
+        setIsStale(true)
+        setCurrentHz(0)
+        setSampleCount(0)
+        timestampsRef.current = []
+        lastTimestampRef.current = null
+      }
+    }, 250)
+
+    return () => {
+      window.removeEventListener(eventName, handlePointerEvent as EventListener)
+      if (eventName !== 'pointermove') {
+        window.removeEventListener('pointermove', handlePointerEvent as EventListener)
+      }
+      window.clearInterval(staleTimer)
+    }
   }, [isRunning])
 
-  const startTest = () => {
+  const resetState = () => {
     timestampsRef.current = []
     hzSamplesRef.current = []
+    lastTimestampRef.current = null
+    lastSampleAtRef.current = null
     setSampleCount(0)
     setCurrentHz(0)
     setPeakHz(0)
     setAvgHz(0)
+    setIsStale(false)
+  }
+
+  const startTest = () => {
+    resetState()
     setIsRunning(true)
   }
 
-  const stopTest = () => setIsRunning(false)
-
-  const reset = () => {
+  const reset = async () => {
+    if (!(await confirm({ title: 'Reset Polling Rate Test?', description: 'This clears all sampled readings.', confirmLabel: 'Reset', tone: 'danger' }))) return
     stopTest()
-    timestampsRef.current = []
-    hzSamplesRef.current = []
-    setSampleCount(0)
-    setCurrentHz(0)
-    setPeakHz(0)
-    setAvgHz(0)
+    resetState()
   }
 
   return (
     <div className="space-y-6">
-      <div className="space-y-2">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#dc2626]">Frequency</p>
-        <h2 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">Polling Rate Test</h2>
-        <p className="max-w-2xl text-sm leading-relaxed text-[#949494]">
-          Estimate how often your browser receives mouse movement events. Move your mouse continuously in circles for the most stable reading.
-        </p>
-      </div>
+      <PageHeader
+        eyebrow="Frequency"
+        title="Polling Rate Test"
+        description="Estimate polling rate from high-frequency browser events. Move continuously for live readings."
+      />
 
-      <div className="relative overflow-hidden rounded-2xl border border-[#222] bg-[#111] p-6 sm:p-8">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(220,38,38,0.08),transparent_60%)]" />
+      <Card padded={false} tone="inset" className="relative overflow-hidden p-6 sm:p-8">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top,var(--color-accent-soft),transparent_60%)]" />
         <div className="relative flex flex-col items-center text-center">
-          <div className={`mb-4 inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-[11px] font-medium tracking-wide ${
-            isRunning ? 'border-[rgba(220,38,38,0.4)] bg-[rgba(220,38,38,0.1)] text-[#ef4444]' : 'border-[#2a2a2a] text-[#888]'
-          }`}>
-            <span className={`h-1.5 w-1.5 rounded-full ${isRunning ? 'bg-[#dc2626] animate-pulse' : 'bg-[#555]'}`} />
-            {isRunning ? 'SAMPLING' : 'READY'}
-          </div>
+          <StatusPill
+            className="mb-4"
+            tone={isRunning ? (isStale ? 'neutral' : 'accent') : 'neutral'}
+            dot
+            pulse={isRunning && !isStale}
+          >
+            {isRunning ? (isStale ? 'Waiting for movement' : 'Sampling') : 'Ready'}
+          </StatusPill>
 
           <div className="flex items-end gap-3">
-            <span className="text-6xl font-semibold tabular-nums tracking-tight text-white sm:text-7xl">
+            <span className="text-6xl font-semibold tabular-nums tracking-tight text-text sm:text-7xl" aria-live="polite" aria-atomic="true">
               {currentHz || '—'}
             </span>
-            <span className="mb-2 text-lg text-[#888]">Hz</span>
+            <span className="mb-2 text-lg text-subtle">Hz</span>
           </div>
-          <p className="mt-3 text-sm text-[#888]">{sampleCount} valid intervals collected</p>
+          {nearestCommonRate(currentHz) && (
+            <div className="mt-2 inline-flex rounded-full border border-accent-border bg-accent-soft px-3 py-1 text-xs font-medium text-accent">
+              ~{nearestCommonRate(currentHz)} Hz class
+            </div>
+          )}
+          <p className="mt-3 text-sm text-subtle">
+            {isRunning && isStale ? 'Move your mouse to capture a live polling rate.' : `${sampleCount} valid intervals collected`}
+          </p>
 
-          <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+          <div data-test-controls className="mt-7 flex flex-wrap items-center justify-center gap-3">
             {!isRunning ? (
-              <button
-                onClick={startTest}
-                className="inline-flex items-center gap-2 rounded-lg bg-[#dc2626] px-5 py-2.5 text-sm font-medium text-white transition-all duration-200 hover:bg-[#ef4444] hover:shadow-[0_0_0_4px_rgba(220,38,38,0.12)]"
-              >
-                <Play size={16} /> Start Test
-              </button>
+              <Button variant="primary" size="lg" onClick={startTest} icon={<Play size={16} />}>
+                Start Test
+              </Button>
             ) : (
-              <button
-                onClick={stopTest}
-                className="inline-flex items-center gap-2 rounded-lg border border-[#333] bg-[#181818] px-5 py-2.5 text-sm font-medium text-white transition-colors duration-200 hover:border-[#444] hover:bg-[#1e1e1e]"
-              >
-                <Pause size={16} /> Stop
-              </button>
+              <Button variant="secondary" size="lg" onClick={stopTest} icon={<Pause size={16} />}>
+                Stop <kbd className="ml-1">Esc</kbd>
+              </Button>
             )}
-            <button
-              onClick={reset}
-              className="inline-flex items-center gap-2 rounded-lg border border-[#2a2a2a] px-5 py-2.5 text-sm font-medium text-[#bdbdbd] transition-colors duration-200 hover:border-[#3a3a3a] hover:text-white"
-            >
-              <RotateCcw size={16} /> Reset
-            </button>
+            <Button variant="secondary" size="lg" onClick={reset} icon={<RotateCcw size={16} />}>
+              Reset
+            </Button>
           </div>
         </div>
-      </div>
+      </Card>
 
       <div className="grid gap-4 sm:grid-cols-3">
-        <MetricCard label="Current" value={currentHz || '—'} hint="Median-based estimate" accent={currentHz > 0} />
+        <MetricCard label="Current" value={currentHz || '—'} hint={isStale ? 'Move mouse to refresh' : 'Median-based estimate'} accent={currentHz > 0} />
         <MetricCard label="Average" value={avgHz || '—'} hint="Across sampled readings" />
         <MetricCard label="Peak" value={peakHz || '—'} hint="Highest observed estimate" />
       </div>
 
-      <div className="rounded-xl border border-[#222] bg-[#111] p-4 text-sm text-[#888]">
-        <div className="flex items-start gap-3">
-          <Gauge size={16} className="mt-0.5 shrink-0 text-[#dc2626]" />
-          <p className="leading-relaxed">
-            Browser event timing is not a direct USB polling-rate measurement. OS scheduling, browser throttling, and display refresh can affect the estimate.
-          </p>
-        </div>
-      </div>
+      <Note icon={<Gauge size={16} />}>
+        Browsers only receive pointer movement events when the mouse moves, so a live polling rate cannot be measured while stationary. This test uses <code translate="no" className="rounded bg-bg-elev-2 px-1.5 py-0.5 font-mono text-xs text-text">pointerrawupdate</code> and coalesced events for high-frequency capture while moving; when idle, the live reading clears instead of showing a stale value.
+      </Note>
+    {confirmDialog}
     </div>
   )
 }

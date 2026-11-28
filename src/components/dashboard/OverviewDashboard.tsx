@@ -1,4 +1,4 @@
-import {
+﻿import {
   Activity,
   ArrowUpRight,
   Crosshair,
@@ -6,13 +6,13 @@ import {
   LayoutGrid,
   MousePointerClick,
   Move,
-  Ruler,
   ScrollText,
   SquareMousePointer,
   TimerReset,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { TestType } from '../../types/mouse'
+import { Card } from '../ui/Card'
 
 export const TESTS: { id: TestType; title: string; description: string }[] = [
   { id: 'overview', title: 'Overview', description: 'Session-wide statistics and quick access' },
@@ -21,7 +21,6 @@ export const TESTS: { id: TestType; title: string; description: string }[] = [
   { id: 'double-click', title: 'Double Click', description: 'Detect unintended double clicks' },
   { id: 'button-test', title: 'Button Test', description: 'Verify every mouse button' },
   { id: 'movement', title: 'Movement', description: 'Visualize cursor path and speed' },
-  { id: 'dpi', title: 'DPI Analyzer', description: 'Estimate DPI with calibration' },
   { id: 'scroll', title: 'Scroll Test', description: 'Inspect scroll deltas and direction' },
   { id: 'drag', title: 'Drag Test', description: 'Measure hold duration and distance' },
   { id: 'input-monitor', title: 'Input Monitor', description: 'Inspect raw pointer events' },
@@ -34,7 +33,6 @@ const ICONS: Record<TestType, LucideIcon> = {
   'double-click': TimerReset,
   'button-test': SquareMousePointer,
   movement: Move,
-  dpi: Ruler,
   scroll: ScrollText,
   drag: Crosshair,
   'input-monitor': Activity,
@@ -50,67 +48,75 @@ export default function OverviewDashboard({ onSelectTest }: Props) {
   return (
     <div className="space-y-8">
       <section className="space-y-4">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-[#dc2626]">Precision Diagnostics</p>
+        <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-accent">Precision Diagnostics</p>
         <div className="max-w-3xl space-y-3">
-          <h1 className="text-3xl font-semibold tracking-tight text-white sm:text-4xl lg:text-5xl">
+          <h1 className="text-3xl font-semibold tracking-tight text-text sm:text-4xl lg:text-5xl">
             Test your mouse.
-            <span className="text-[#8a8a8a]"> Trust the signal.</span>
+            <span className="text-muted"> Trust the signal.</span>
           </h1>
-          <p className="max-w-2xl text-sm leading-relaxed text-[#9a9a9a] sm:text-base">
-            MouseLab runs locally in your browser to measure clicks, movement, scrolling, and input behavior.
-            Results are browser-observed estimates, designed for quick, practical diagnostics.
+          <p className="max-w-2xl text-sm leading-relaxed text-muted sm:text-base">
+            MouseLab measures clicks, movement, scrolling, and input behavior. Results are browser-observed estimates, designed for quick, practical diagnostics.
           </p>
+          <p className="text-xs text-subtle">Press <kbd>Esc</kbd> to stop a running test.</p>
         </div>
       </section>
 
-      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <section aria-label="Diagnostic tests" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {tools.map((test, index) => {
           const Icon = ICONS[test.id]
           return (
-            <button
+            <a
               key={test.id}
-              onClick={() => onSelectTest(test.id)}
-              className="group relative overflow-hidden rounded-xl border border-[#222] bg-[#111] p-5 text-left transition-all duration-300 hover:-translate-y-0.5 hover:border-[#3a3a3a] hover:bg-[#141414]"
+              href={`?test=${test.id}`}
+              onClick={(event) => {
+                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
+                event.preventDefault()
+                onSelectTest(test.id)
+              }}
+              className="group relative overflow-hidden rounded-2xl border border-border bg-bg-elev p-5 text-left shadow-card transition-[border-color,box-shadow,background-color] duration-200 hover:border-border-strong hover:bg-bg-elev-2"
               style={{ animation: 'fade-up 0.45s cubic-bezier(0.22,1,0.36,1) both', animationDelay: `${index * 35}ms` }}
             >
               <div className="flex items-start justify-between gap-4">
-                <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#262626] bg-[#0d0d0d] text-[#d4d4d4] transition-colors duration-300 group-hover:border-[rgba(220,38,38,0.4)] group-hover:text-[#ef4444]">
-                  <Icon size={18} />
-                </div>
-                <ArrowUpRight size={16} className="text-[#555] transition-all duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-[#ef4444]" />
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-bg-inset text-muted transition-colors duration-300 group-hover:border-accent-border group-hover:text-accent">
+                  <Icon size={18} aria-hidden="true" />
+                </span>
+                <ArrowUpRight
+                  size={16}
+                  aria-hidden="true"
+                  className="text-subtle transition-colors duration-200 group-hover:text-accent"
+                />
               </div>
               <div className="mt-5 space-y-1.5">
-                <h2 className="text-base font-medium text-white">{test.title}</h2>
-                <p className="text-sm leading-relaxed text-[#8a8a8a]">{test.description}</p>
+                <h2 className="text-base font-medium text-text">{test.title}</h2>
+                <p className="text-sm leading-relaxed text-muted">{test.description}</p>
               </div>
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-transparent to-transparent transition-all duration-300 group-hover:via-[rgba(220,38,38,0.45)]" />
-            </button>
+            </a>
           )
         })}
       </section>
 
       <section className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
-        <div className="rounded-xl border border-[#222] bg-[#111] p-5">
+        <Card>
           <div className="mb-3 flex items-center gap-2">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#dc2626]" />
-            <h3 className="text-sm font-medium text-white">Before you test</h3>
+            <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-accent" />
+            <h2 className="text-sm font-medium text-text">Before you test</h2>
           </div>
-          <ul className="space-y-2 text-sm text-[#949494]">
-            <li className="flex gap-2"><span className="text-[#dc2626]">—</span><span>Use a consistent surface and keep pointer acceleration in mind.</span></li>
-            <li className="flex gap-2"><span className="text-[#dc2626]">—</span><span>Browser measurements are estimates, not hardware-certified readings.</span></li>
-            <li className="flex gap-2"><span className="text-[#dc2626]">—</span><span>For best results, run one test at a time and repeat a few passes.</span></li>
+          <ul className="space-y-2 text-sm text-muted">
+            <li className="flex gap-2"><span aria-hidden="true" className="text-accent">—</span><span>Use a consistent surface and keep pointer acceleration in mind.</span></li>
+            <li className="flex gap-2"><span aria-hidden="true" className="text-accent">—</span><span>Browser measurements are estimates, not hardware-certified readings.</span></li>
+            <li className="flex gap-2"><span aria-hidden="true" className="text-accent">—</span><span>For best results, run one test at a time and repeat a few passes.</span></li>
           </ul>
-        </div>
+        </Card>
 
-        <div className="rounded-xl border border-[#222] bg-[#111] p-5">
+        <Card>
           <div className="mb-3 flex items-center gap-2">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#fff]" />
-            <h3 className="text-sm font-medium text-white">Local & private</h3>
+            <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-text" />
+            <h2 className="text-sm font-medium text-text">Estimates, not certified readings</h2>
           </div>
-          <p className="text-sm leading-relaxed text-[#949494]">
-            Input events are processed in your browser. No account, no backend, no data upload required for the diagnostics.
+          <p className="text-sm leading-relaxed text-muted">
+            Browser scheduling, OS settings, display scaling, and pointer acceleration can affect results. MouseLab can't verify hardware specs or physical polling rates.
           </p>
-        </div>
+        </Card>
       </section>
     </div>
   )

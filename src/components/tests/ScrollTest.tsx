@@ -1,23 +1,44 @@
-import { useState, useEffect } from 'react'
+﻿import { useCallback, useEffect, useState } from 'react'
 import { ArrowDown, ArrowUp, Pause, Play, RotateCcw } from 'lucide-react'
 import { MetricCard } from '../ui/MetricCard'
+import { Button } from '../ui/Button'
+import { Card, SectionLabel } from '../ui/Card'
+import { Note } from '../ui/Note'
+import { PageHeader } from '../ui/PageHeader'
+import { StatusPill } from '../ui/StatusPill'
+import { useEscapeKey } from '../../hooks/useEscapeKey'
+import { useConfirm } from '../../hooks/useConfirm'
+import { isAppChromeTarget } from '../../utils/inputTargets'
+
+interface ScrollData {
+  events: number
+  upwardMovement: number
+  downwardMovement: number
+  maxDelta: number
+  avgDelta: number
+}
+
+const EMPTY_DATA: ScrollData = { events: 0, upwardMovement: 0, downwardMovement: 0, maxDelta: 0, avgDelta: 0 }
 
 export default function ScrollTest() {
   const [isRunning, setIsRunning] = useState(false)
-  const [scrollData, setScrollData] = useState({
-    events: 0,
-    upwardMovement: 0,
-    downwardMovement: 0,
-    maxDelta: 0,
-    avgDelta: 0,
-  })
+  const [scrollData, setScrollData] = useState<ScrollData>(EMPTY_DATA)
   const [recentDeltas, setRecentDeltas] = useState<number[]>([])
+
+  const stopTest = useCallback(() => setIsRunning(false), [])
+  const { confirm, dialog: confirmDialog } = useConfirm()
+  useEscapeKey(isRunning, stopTest)
 
   useEffect(() => {
     if (!isRunning) return
 
     const handleWheel = (event: WheelEvent) => {
+      if (isAppChromeTarget(event.target)) return
+      if (event.target instanceof Element && event.target.closest('[data-scroll-ignore]')) return
+
+      // keep page from scrolling while measuring
       event.preventDefault()
+
       const delta = Math.abs(event.deltaY) + Math.abs(event.deltaX)
       const yDelta = Math.abs(event.deltaY)
       const downward = event.deltaY > 0 ? yDelta : 0
@@ -40,35 +61,39 @@ export default function ScrollTest() {
     return () => window.removeEventListener('wheel', handleWheel)
   }, [isRunning])
 
-  const reset = () => {
+  const reset = async () => {
+    if (!(await confirm({ title: 'Reset Scroll Test?', description: 'This clears all scroll event stats.', confirmLabel: 'Reset', tone: 'danger' }))) return
     setIsRunning(false)
     setRecentDeltas([])
-    setScrollData({ events: 0, upwardMovement: 0, downwardMovement: 0, maxDelta: 0, avgDelta: 0 })
+    setScrollData(EMPTY_DATA)
   }
 
   return (
     <div className="space-y-6">
-      <div className="space-y-2">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#dc2626]">Scroll Wheel</p>
-        <h2 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">Scroll Test</h2>
-        <p className="max-w-2xl text-sm leading-relaxed text-[#949494]">
-          Monitor scroll direction, delta magnitude, and event consistency. Start the test and use your scroll wheel anywhere on the page.
-        </p>
-      </div>
+      <PageHeader
+        eyebrow="Scroll Wheel"
+        title="Scroll Test"
+        description="Check scroll direction, delta, and consistency. Start and use your wheel anywhere on the page."
+      />
 
-      <div className="flex flex-wrap gap-3">
+      <div data-test-controls className="flex flex-wrap items-center gap-3">
         {!isRunning ? (
-          <button onClick={() => setIsRunning(true)} className="inline-flex items-center gap-2 rounded-lg bg-[#dc2626] px-5 py-2.5 text-sm font-medium text-white transition-all duration-200 hover:bg-[#ef4444]">
-            <Play size={16} /> Start
-          </button>
+          <Button variant="primary" onClick={() => setIsRunning(true)} icon={<Play size={16} />}>
+            Start
+          </Button>
         ) : (
-          <button onClick={() => setIsRunning(false)} className="inline-flex items-center gap-2 rounded-lg border border-[#333] bg-[#181818] px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#1f1f1f]">
-            <Pause size={16} /> Stop
-          </button>
+          <Button variant="secondary" onClick={stopTest} icon={<Pause size={16} />}>
+            Stop <kbd className="ml-1">Esc</kbd>
+          </Button>
         )}
-        <button onClick={reset} className="inline-flex items-center gap-2 rounded-lg border border-[#2a2a2a] px-4 py-2.5 text-sm font-medium text-[#bdbdbd] transition-colors hover:border-[#3a3a3a] hover:text-white">
-          <RotateCcw size={16} /> Reset
-        </button>
+        <Button variant="ghost" onClick={reset} icon={<RotateCcw size={16} />}>
+          Reset
+        </Button>
+        <div className="ml-auto">
+          <StatusPill tone={isRunning ? 'accent' : 'neutral'} dot pulse={isRunning}>
+            {isRunning ? 'Listening' : 'Ready'}
+          </StatusPill>
+        </div>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
@@ -80,54 +105,55 @@ export default function ScrollTest() {
       </div>
 
       <div className="grid gap-4 md:grid-cols-2">
-        <div className="rounded-xl border border-[#222] bg-[#111] p-5">
+        <Card>
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#2a2a2a] bg-[#0d0d0d] text-[#ef4444]"><ArrowUp size={18} /></div>
+              <span aria-hidden="true" className="flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-bg-inset text-accent"><ArrowUp size={18} /></span>
               <div>
-                <div className="text-sm text-[#888]">Upward movement</div>
-                <div className="text-2xl font-semibold tabular-nums text-white">{Math.round(scrollData.upwardMovement)}</div>
+                <div className="text-sm text-muted">Upward movement</div>
+                <div className="text-2xl font-semibold tabular-nums text-text" aria-live="polite">{Math.round(scrollData.upwardMovement)}</div>
               </div>
             </div>
-            <span className="text-xs text-[#666]">px</span>
+            <span className="text-xs text-subtle">px</span>
           </div>
-        </div>
-        <div className="rounded-xl border border-[#222] bg-[#111] p-5">
+        </Card>
+        <Card>
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#2a2a2a] bg-[#0d0d0d] text-[#ef4444]"><ArrowDown size={18} /></div>
+              <span aria-hidden="true" className="flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-bg-inset text-accent"><ArrowDown size={18} /></span>
               <div>
-                <div className="text-sm text-[#888]">Downward movement</div>
-                <div className="text-2xl font-semibold tabular-nums text-white">{Math.round(scrollData.downwardMovement)}</div>
+                <div className="text-sm text-muted">Downward movement</div>
+                <div className="text-2xl font-semibold tabular-nums text-text" aria-live="polite">{Math.round(scrollData.downwardMovement)}</div>
               </div>
             </div>
-            <span className="text-xs text-[#666]">px</span>
+            <span className="text-xs text-subtle">px</span>
           </div>
-        </div>
+        </Card>
       </div>
 
-      <div className="rounded-xl border border-[#222] bg-[#111] p-4">
-        <h3 className="mb-3 text-[11px] font-medium uppercase tracking-[0.16em] text-[#888]">Recent deltas</h3>
+      <Card padded={false} className="p-4">
+        <SectionLabel className="mb-3">Recent deltas</SectionLabel>
         <div className="flex min-h-12 flex-wrap gap-1.5">
           {recentDeltas.slice(-48).map((delta, idx) => (
             <span
               key={`${idx}-${delta}`}
-              className={`rounded-md border px-2 py-1 text-xs tabular-nums ${
+              className={`rounded-lg border px-2 py-1 text-xs tabular-nums ${
                 delta > 100
-                  ? 'border-[rgba(220,38,38,0.35)] bg-[rgba(220,38,38,0.1)] text-[#f87171]'
-                  : 'border-[#2a2a2a] bg-[#161616] text-[#9a9a9a]'
+                  ? 'border-accent-border bg-accent-soft text-accent'
+                  : 'border-border bg-bg-inset text-muted'
               }`}
             >
               {Math.round(delta)}
             </span>
           ))}
-          {recentDeltas.length === 0 && <span className="text-sm text-[#666]">No scroll events yet.</span>}
+          {recentDeltas.length === 0 && <p className="text-sm text-subtle">No scroll events yet.</p>}
         </div>
-      </div>
+      </Card>
 
-      <div className="rounded-xl border border-[#222] bg-[#111] p-4 text-sm leading-relaxed text-[#888]">
+      <Note>
         Scroll delta units vary by browser, input device, and OS settings. Use this test to compare behavior and spot irregularities, not as an absolute physical measurement.
-      </div>
+      </Note>
+    {confirmDialog}
     </div>
   )
 }
