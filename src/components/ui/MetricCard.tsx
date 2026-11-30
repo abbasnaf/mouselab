@@ -14,22 +14,25 @@ export function MetricCard({ label, value, hint, accent = false, className = '',
   return (
     <div
       className={[
-        'rounded-2xl border bg-bg-elev p-4 shadow-card transition-[border-color,box-shadow] duration-200',
-        accent ? 'border-accent-border' : 'border-border',
+        'rounded-[14px] border bg-bg-elev p-4 transition-colors duration-200',
+        accent ? 'border-accent-border bg-accent-soft' : 'border-border',
         className,
       ]
         .filter(Boolean)
         .join(' ')}
     >
-      <div className="text-[11px] font-medium uppercase tracking-[0.14em] text-subtle">{label}</div>
+      <div className="label-mono text-subtle">{label}</div>
       <div
-        className={['mt-1.5 text-2xl font-semibold tabular-nums tracking-tight', accent ? 'text-accent' : 'text-text'].join(' ')}
+        className={[
+          'mt-3 font-mono text-[28px] font-medium leading-none tabular-nums tracking-[-0.04em]',
+          accent ? 'text-accent-ink' : 'text-text',
+        ].join(' ')}
         aria-live={live ? 'polite' : undefined}
         aria-atomic={live ? 'true' : undefined}
       >
         {typeof value === 'number' ? numberFormat.format(Math.round(value)) : value}
       </div>
-      {hint && <div className="mt-1 text-xs text-subtle">{hint}</div>}
+      {hint && <div className="mt-2 text-xs leading-relaxed text-subtle">{hint}</div>}
     </div>
   )
 }

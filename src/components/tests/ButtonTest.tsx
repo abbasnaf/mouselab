@@ -87,7 +87,7 @@ function MouseVisual({
           strokeWidth="2.5"
           className="transition-[fill,stroke,transform] duration-150"
         />
-        <rect x="156" y="108" width="8" height="18" rx="4" fill={active.middle ? '#fca5a5' : 'var(--color-subtle)'} />
+        <rect x="156" y="108" width="8" height="18" rx="4" fill={active.middle ? 'var(--color-accent-ink)' : 'var(--color-subtle)'} />
 
         {/* side buttons */}
         <rect
@@ -114,27 +114,27 @@ function MouseVisual({
         />
 
         {/* labels/counts */}
-        <text x="110" y="150" textAnchor="middle" fill={active.left ? '#fca5a5' : 'var(--color-muted)'} fontSize="14" fontWeight="600">L</text>
+        <text x="110" y="150" textAnchor="middle" fill={active.left ? 'var(--color-accent-ink)' : 'var(--color-muted)'} fontSize="14" fontWeight="600">L</text>
         <text x="110" y="172" textAnchor="middle" fill="var(--color-subtle)" fontSize="12">{counts.left}</text>
 
-        <text x="210" y="150" textAnchor="middle" fill={active.right ? '#fca5a5' : 'var(--color-muted)'} fontSize="14" fontWeight="600">R</text>
+        <text x="210" y="150" textAnchor="middle" fill={active.right ? 'var(--color-accent-ink)' : 'var(--color-muted)'} fontSize="14" fontWeight="600">R</text>
         <text x="210" y="172" textAnchor="middle" fill="var(--color-subtle)" fontSize="12">{counts.right}</text>
 
-        <text x="160" y="196" textAnchor="middle" fill={active.middle ? '#fca5a5' : 'var(--color-muted)'} fontSize="12" fontWeight="600">M {counts.middle}</text>
+        <text x="160" y="196" textAnchor="middle" fill={active.middle ? 'var(--color-accent-ink)' : 'var(--color-muted)'} fontSize="12" fontWeight="600">M {counts.middle}</text>
 
-        <text x="24" y="252" textAnchor="middle" fill={active.side2 ? '#fca5a5' : 'var(--color-subtle)'} fontSize="10" fontWeight="600">S2</text>
+        <text x="24" y="252" textAnchor="middle" fill={active.side2 ? 'var(--color-accent-ink)' : 'var(--color-subtle)'} fontSize="10" fontWeight="600">S2</text>
         <text x="24" y="266" textAnchor="middle" fill="var(--color-subtle)" fontSize="10">{counts.side2}</text>
-        <text x="24" y="314" textAnchor="middle" fill={active.side1 ? '#fca5a5' : 'var(--color-subtle)'} fontSize="10" fontWeight="600">S1</text>
+        <text x="24" y="314" textAnchor="middle" fill={active.side1 ? 'var(--color-accent-ink)' : 'var(--color-subtle)'} fontSize="10" fontWeight="600">S1</text>
         <text x="24" y="328" textAnchor="middle" fill="var(--color-subtle)" fontSize="10">{counts.side1}</text>
       </svg>
 
       <div className="mt-3 grid grid-cols-2 gap-2 text-center">
         <div className="rounded-xl border border-border bg-bg-inset px-3 py-2">
-          <div className="text-[11px] uppercase tracking-[0.14em] text-subtle">Scroll Up</div>
+          <div className="label-mono text-subtle">Scroll up</div>
           <div className="text-sm font-semibold tabular-nums text-text">{scrollCounts.up}</div>
         </div>
         <div className="rounded-xl border border-border bg-bg-inset px-3 py-2">
-          <div className="text-[11px] uppercase tracking-[0.14em] text-subtle">Scroll Down</div>
+          <div className="label-mono text-subtle">Scroll down</div>
           <div className="text-sm font-semibold tabular-nums text-text">{scrollCounts.down}</div>
         </div>
       </div>

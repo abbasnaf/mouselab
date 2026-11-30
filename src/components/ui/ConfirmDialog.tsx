@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import { Button } from './Button'
 
 interface ConfirmDialogProps {
@@ -25,12 +25,15 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   const dialogRef = useRef<HTMLDivElement | null>(null)
   const confirmRef = useRef<HTMLButtonElement | null>(null)
+  const cancelRef = useRef<HTMLButtonElement | null>(null)
+  const titleId = useId()
+  const descId = useId()
 
   useEffect(() => {
     if (!open) return
     const prevActive = document.activeElement as HTMLElement | null
-    // move focus into dialog
-    confirmRef.current?.focus()
+    // destructive confirms open on Cancel: the safe action gets first focus
+    ;(tone === 'danger' ? cancelRef.current : confirmRef.current)?.focus()
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -61,14 +64,15 @@ export function ConfirmDialog({
       document.removeEventListener('keydown', onKeyDown, true)
       prevActive?.focus()
     }
-  }, [open, onCancel])
+  }, [open, onCancel, tone])
 
   if (!open) return null
 
   return (
     <div
       data-app-chrome
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm animate-fade-in"
+      role="presentation"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-bg/80 p-4 backdrop-blur-sm animate-fade-in"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onCancel()
       }}
@@ -77,34 +81,30 @@ export function ConfirmDialog({
         ref={dialogRef}
         role="alertdialog"
         aria-modal="true"
-        aria-labelledby="confirm-dialog-title"
-        aria-describedby={description ? 'confirm-dialog-desc' : undefined}
-        className="w-full max-w-md rounded-2xl border border-border bg-bg-elev p-6 shadow-pop animate-fade-up"
+        aria-labelledby={titleId}
+        aria-describedby={description ? descId : undefined}
+        className="w-full max-w-md rounded-[14px] border border-border bg-bg-elev p-6 shadow-pop animate-fade-up"
       >
-        <h2 id="confirm-dialog-title" className="text-lg font-semibold tracking-tight text-text">
+        <p className="label-mono mb-2 text-accent">Confirm action</p>
+        <h2 id={titleId} className="text-xl font-semibold tracking-[-0.025em] text-text">
           {title}
         </h2>
         {description && (
-          <p id="confirm-dialog-desc" className="mt-2 text-sm leading-relaxed text-muted">
+          <p id={descId} className="mt-2 text-sm leading-relaxed text-muted">
             {description}
           </p>
         )}
         <div className="mt-6 flex justify-end gap-3">
-          <Button variant="ghost" onClick={onCancel}>
+          <Button ref={cancelRef} variant="ghost" onClick={onCancel}>
             {cancelLabel}
           </Button>
-          <button
+          <Button
             ref={confirmRef}
-            type="button"
+            variant={tone === 'danger' ? 'danger' : 'primary'}
             onClick={onConfirm}
-            className={`inline-flex h-10 items-center justify-center rounded-xl px-4 text-sm font-medium text-white transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-150 active:scale-[0.98] ${
-              tone === 'danger'
-                ? 'border border-danger/40 bg-danger-soft text-danger hover:bg-danger/20'
-                : 'bg-accent hover:bg-accent-hover'
-            }`}
           >
             {confirmLabel}
-          </button>
+          </Button>
         </div>
       </div>
     </div>

@@ -141,14 +141,16 @@ export default function MovementTest() {
     const draw = () => {
       resizeCanvas()
       const rect = canvas.getBoundingClientRect()
-      const accent = getComputedStyle(canvas).getPropertyValue('--color-accent').trim() || '#dc2626'
+      const styles = getComputedStyle(canvas)
+      const accent = styles.getPropertyValue('--color-accent-ink').trim() || '#ff6b5e'
+      const gridColor = styles.getPropertyValue('--color-border').trim() || '#282e39'
 
       ctx.save()
       ctx.setTransform(window.devicePixelRatio || 1, 0, 0, window.devicePixelRatio || 1, 0, 0)
       ctx.clearRect(0, 0, rect.width, rect.height)
 
       // subtle grid
-      ctx.strokeStyle = 'rgba(128,128,128,0.12)'
+      ctx.strokeStyle = gridColor
       ctx.lineWidth = 1
       const grid = 40
       for (let x = 0; x <= rect.width; x += grid) {

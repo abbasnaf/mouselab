@@ -85,6 +85,7 @@ function App() {
         title={activeTitle}
         mobileNavOpen={mobileNavOpen}
         onToggleNav={() => setMobileNavOpen((open) => !open)}
+        onHome={() => handleSelectTest('overview')}
         resolvedTheme={resolvedTheme}
         onToggleTheme={toggleTheme}
       />
@@ -102,9 +103,9 @@ function App() {
           id="main"
           ref={mainRef}
           tabIndex={-1}
-          className="flex-1 overflow-auto px-4 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-6 lg:px-10 lg:py-8"
+          className="flex-1 overflow-auto px-4 py-7 pb-[max(2rem,env(safe-area-inset-bottom))] sm:px-6 lg:px-10 lg:py-10"
         >
-          <div key={activeTest} className="animate-fade-up">
+          <div key={activeTest} className="animate-workbench">
             {activeTest === 'overview' && <OverviewDashboard onSelectTest={handleSelectTest} />}
             {activeTest === 'polling-rate' && <PollingRateTest />}
             {activeTest === 'click-test' && <ClickTest />}

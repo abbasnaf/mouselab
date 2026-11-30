@@ -31,7 +31,7 @@ export function SegmentedControl<T extends string | number>({
       role="group"
       aria-label={ariaLabel}
       className={[
-        'inline-flex rounded-xl border border-border bg-bg-inset p-1 focus-within:border-accent-border',
+        'inline-flex rounded-[10px] border border-border bg-bg-inset p-1 focus-within:border-accent-border',
         disabled ? 'opacity-50' : '',
         className,
       ]
@@ -49,9 +49,9 @@ export function SegmentedControl<T extends string | number>({
             disabled={disabled}
             onClick={() => onChange(option.value)}
             className={[
-              'rounded-lg font-medium transition-[color,background-color,box-shadow] duration-150',
+              'rounded-md font-medium transition-[color,background-color,box-shadow] duration-150',
               size === 'sm' ? 'px-2.5 py-1 text-xs' : 'px-3.5 py-1.5 text-sm',
-              active ? 'bg-accent text-white shadow-sm' : 'text-muted hover:text-text',
+              active ? 'bg-accent text-on-accent' : 'text-muted hover:bg-bg-elev-2 hover:text-text',
               disabled ? 'cursor-not-allowed' : 'cursor-pointer',
             ].join(' ')}
           >

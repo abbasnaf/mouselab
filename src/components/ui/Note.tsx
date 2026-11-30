@@ -12,7 +12,7 @@ export function Note({ icon, children, className = '' }: NoteProps) {
     <div
       role="note"
       className={[
-        'flex items-start gap-3 rounded-xl border border-border bg-bg-inset p-4 text-sm leading-relaxed text-muted',
+        'flex items-start gap-3 rounded-[14px] border border-border bg-bg-inset p-4 text-sm leading-relaxed text-muted',
         className,
       ]
         .filter(Boolean)

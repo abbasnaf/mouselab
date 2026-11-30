@@ -29,7 +29,7 @@ export function Slider({
   return (
     <label
       className={[
-        'flex items-center gap-3 rounded-xl border border-border bg-bg-elev px-3.5 py-2.5 text-sm text-muted focus-within:border-accent-border focus-within:ring-2 focus-within:ring-accent-soft',
+        'flex items-center gap-3 rounded-[10px] border border-border bg-bg-elev px-3.5 py-2.5 text-sm text-muted focus-within:border-accent-border focus-within:ring-2 focus-within:ring-accent-soft',
         disabled ? 'opacity-50' : '',
         className,
       ]

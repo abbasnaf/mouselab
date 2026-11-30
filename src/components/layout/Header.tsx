@@ -1,15 +1,16 @@
-﻿import { Menu, Moon, Sun, X } from 'lucide-react'
+﻿import { Crosshair, Menu, Moon, Sun, X } from 'lucide-react'
 import { Button } from '../ui/Button'
 
 interface Props {
   title?: string
   mobileNavOpen: boolean
   onToggleNav: () => void
+  onHome: () => void
   resolvedTheme: 'dark' | 'light'
   onToggleTheme: () => void
 }
 
-export function Header({ title, mobileNavOpen, onToggleNav, resolvedTheme, onToggleTheme }: Props) {
+export function Header({ title, mobileNavOpen, onToggleNav, onHome, resolvedTheme, onToggleTheme }: Props) {
   return (
     <header
       data-app-chrome
@@ -26,31 +27,41 @@ export function Header({ title, mobileNavOpen, onToggleNav, resolvedTheme, onTog
             aria-expanded={mobileNavOpen}
             aria-controls="app-sidebar"
           >
-            {mobileNavOpen ? <X size={18} /> : <Menu size={18} />}
+            {mobileNavOpen ? <X size={18} aria-hidden="true" /> : <Menu size={18} aria-hidden="true" />}
           </Button>
 
-          <a href="#main" className="flex items-center gap-2.5 rounded-lg" aria-label="MouseLab home">
+          <a
+            href="?test=overview"
+            onClick={(event) => {
+              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
+              event.preventDefault()
+              onHome()
+            }}
+            className="group flex items-center gap-2.5 rounded-[10px]"
+            aria-label="MouseLab overview"
+          >
             <span
               aria-hidden="true"
-              className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-accent-border bg-accent-soft text-[11px] font-bold text-accent"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-[10px] border border-accent-border bg-accent-soft text-accent"
             >
-              M
+              <Crosshair size={16} strokeWidth={2.2} />
             </span>
-            <span translate="no" className="text-lg font-semibold tracking-tight text-text">MouseLab</span>
+            <span translate="no" className="font-display text-lg font-bold tracking-[-0.035em] text-text">
+              MouseLab
+            </span>
           </a>
 
           {title && (
-            <div className="hidden min-w-0 items-center gap-2 sm:flex">
-              <span aria-hidden="true" className="h-4 w-px bg-border-strong" />
-              <span className="truncate text-sm text-muted">{title}</span>
+            <div className="hidden min-w-0 items-center gap-2.5 sm:flex">
+              <span aria-hidden="true" className="h-3.5 w-px bg-border-strong" />
+              <span className="label-mono truncate text-subtle">{title}</span>
             </div>
           )}
         </div>
 
         <div className="flex items-center gap-2 sm:gap-3">
-          <span className="hidden items-center gap-2 rounded-full border border-border-strong px-3 py-1.5 text-[11px] font-medium uppercase tracking-wide text-subtle sm:inline-flex">
-            <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-success" />
-            Mouse diagnostics
+          <span className="label-mono hidden rounded-full border border-border px-3 py-1 text-subtle sm:inline-flex">
+            Browser diagnostics
           </span>
 
           <Button
@@ -61,7 +72,7 @@ export function Header({ title, mobileNavOpen, onToggleNav, resolvedTheme, onTog
             aria-label={resolvedTheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
             title={resolvedTheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
           >
-            {resolvedTheme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+            {resolvedTheme === 'dark' ? <Sun size={17} aria-hidden="true" /> : <Moon size={17} aria-hidden="true" />}
           </Button>
         </div>
       </div>

@@ -155,7 +155,7 @@ export default function ClickTest() {
           <div
             role="status"
             aria-live="polite"
-            className={`text-[11px] font-medium uppercase tracking-[0.2em] ${isRunning ? 'text-accent' : 'text-subtle'}`}
+            className={`label-mono ${isRunning ? 'text-accent' : 'text-subtle'}`}
           >
             {isRunning ? `${timeLeft}s remaining` : 'Click anywhere when running'}
           </div>

@@ -11,7 +11,7 @@ export function EmptyState({ icon, title, description, className = '' }: EmptySt
   return (
     <div className={['flex flex-col items-center justify-center gap-2 px-4 py-8 text-center', className].join(' ')}>
       {icon && (
-        <span aria-hidden="true" className="mb-1 flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-bg-inset text-subtle">
+        <span aria-hidden="true" className="mb-1 flex h-10 w-10 items-center justify-center rounded-[10px] border border-border bg-bg-inset text-subtle">
           {icon}
         </span>
       )}

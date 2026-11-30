@@ -35,7 +35,7 @@ export function StatusPill({ children, tone = 'neutral', dot = false, pulse = fa
     <span
       role="status"
       className={[
-        'inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-[11px] font-medium uppercase tracking-wide',
+        'inline-flex items-center gap-2 rounded-full border px-3 py-1 font-mono text-[11px] font-medium tracking-[0.03em]',
         TONE_CLASSES[tone],
         className,
       ]

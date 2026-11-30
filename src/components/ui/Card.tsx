@@ -21,10 +21,10 @@ export function Card({
   return (
     <div
       className={[
-        'rounded-2xl border border-border shadow-card transition-[border-color,box-shadow,transform,background-color] duration-200',
+        'pressable rounded-[14px] border border-border shadow-card',
         tone === 'elev' ? 'bg-bg-elev' : 'bg-bg-inset',
         padded ? 'p-5 sm:p-6' : '',
-        interactive ? 'hover:-translate-y-0.5 hover:border-border-strong hover:shadow-pop' : '',
+        interactive ? 'hover:border-border-strong hover:shadow-pop' : '',
         className,
       ]
         .filter(Boolean)
@@ -36,10 +36,10 @@ export function Card({
   )
 }
 
-/** Small uppercase section label */
+/** Small mono section label */
 export function SectionLabel({ children, className = '' }: { children: ReactNode; className?: string }) {
   return (
-    <div className={['text-[11px] font-semibold uppercase tracking-[0.16em] text-subtle', className].join(' ')}>
+    <div className={['label-mono text-subtle', className].join(' ')}>
       {children}
     </div>
   )
